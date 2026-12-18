@@ -153,7 +153,7 @@ def neighbour_offsets(G, V, N, region, tree, with_index=False):
     return (d, s, j) if with_index else (d, s)
 
 def seat_feature(G, V, region, n_total, rc, um, sampling, trees, names, slab=8.0, N=None, E=None, E0=None,
-                 render=None, nb_renders=None, scale=0.05):
+                 render=None, nb_renders=None, scale=0.05, contact=CONTACT_VX):
     """All per-feature numbers for a region (bool mask) whose nominal size is n_total nodes (incl. off-array ones)."""
     N = normals(G) if N is None else N
     r, c = int(round(rc[0])), int(round(rc[1]))
@@ -184,7 +184,7 @@ def seat_feature(G, V, region, n_total, rc, um, sampling, trees, names, slab=8.0
             row[f'{name}:median_offset_vx'] = ''; row[f'{name}:in_slab_pct'] = ''; row[f'{name}:contact_pct'] = ''; continue
         lat = np.sqrt(np.maximum(d * d - s * s, 0))             # sideways distance from this node's normal ray
         inslab = (np.abs(s) <= slab) & (lat <= lat_tol)
-        ins = float(np.mean(inslab) * 100); con = float(np.mean(d <= CONTACT_VX) * 100)
+        ins = float(np.mean(inslab) * 100); con = float(np.mean(d <= contact) * 100)
         nbr = (nb_renders or {}).get(name)
         if nbr is not None:                                       # echo: the neighbour's own render at the same 3D spot
             ev = sample_render(nbr, tree[2][j[inslab]], scale) if inslab.any() else np.array([])
@@ -200,19 +200,22 @@ def seat_feature(G, V, region, n_total, rc, um, sampling, trees, names, slab=8.0
     elif seat < 99.95: v = 'EDGE'
     else: v = 'SEATED'
     row['verdict'] = v; row['with'] = verdict_nb
+    row['edge_too'] = bool(on and seat < 99.95 and v != 'EDGE')        # CONTACT / SHARED that also runs off the surface
     return row
 
 # ---------------------------------------------------------------- CLI
 def _ints(s): return [float(x) for x in s.split(',')]
 
 def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm=1.0, slab=8.0, render_scale=None, figure=True, nodes=(),
-        render=None, neighbour_renders=(), mask_threshold=None, mask_components=False, min_nodes=4):
+        render=None, neighbour_renders=(), mask_threshold=None, mask_components=False, min_nodes=4, slab_um=None, contact_um=None):
     os.makedirs(out, exist_ok=True)
     G, V = load(seg); m = meta(seg)
     scale = render_scale or (m.get('scale') or [0.05, 0.05])[0]
     um = voxel_um or m.get('voxelsize') or m.get('voxel_size_um') or m.get('voxel_um')
     if not um: raise SystemExit('voxel size unknown: pass --voxel-um (e.g. 7.91, 8.64, 9.362)')
     um = float(um)
+    if slab_um is not None: slab = slab_um / um                 # physical thresholds: the same size on any volume
+    contact = contact_um / um if contact_um is not None else CONTACT_VX
     sc, sr = node_spacing(G, V); sampling = (sr, sc)          # vx per node step along rows, cols
     N = normals(G)
     names = [os.path.basename(os.path.normpath(n)) for n in neighbours]
@@ -265,7 +268,7 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
     trees = [dense_tree(*load(n), lo=lo, hi=hi) for n in neighbours]
     rows = []
     for i, (lab, rc, reg, ntot) in enumerate(feats):
-        row = dict(feature=lab, **seat_feature(G, V, reg, ntot, rc, um, sampling, trees, names, slab, N, E, E0, R_img, NR, scale))
+        row = dict(feature=lab, **seat_feature(G, V, reg, ntot, rc, um, sampling, trees, names, slab, N, E, E0, R_img, NR, scale, contact))
         rows.append(row)
         if figure: _figure(G, V, N, reg, rc, trees, names, slab, um, sampling, os.path.join(out, f'seat_{i}.png'), lab, row,
                            render=R_img, nb_renders=NR, scale=scale)
@@ -273,7 +276,7 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
     with open(os.path.join(out, 'seat.csv'), 'w', newline='') as f:
         w = csv.DictWriter(f, keys); w.writeheader(); [w.writerow(r) for r in rows]
     with open(os.path.join(out, 'seat.md'), 'w') as f:
-        f.write(f"surface: {seg}\nvoxel {um} um, node step {sc:.1f} x {sr:.1f} vx, render scale {scale}, disc radius {disc_mm} mm, slab +-{slab} vx\n\n")
+        f.write(f"surface: {seg}\nvoxel {um} um, node step {sc:.1f} x {sr:.1f} vx, render scale {scale}, disc radius {disc_mm} mm, slab +-{slab:g} vx ({slab * um:g} um), contact {contact:g} vx ({contact * um:g} um)\n\n")
         f.write('| ' + ' | '.join(keys) + ' |\n|' + '---|' * len(keys) + '\n')
         for r in rows: f.write('| ' + ' | '.join(str(r.get(k, '')) for k in keys) + ' |\n')
     summ = summarize(rows, names)
@@ -360,6 +363,8 @@ def main(argv=None):
     ap.add_argument('--out', required=True)
     ap.add_argument('--voxel-um', type=float); ap.add_argument('--disc-mm', type=float, default=1.0)
     ap.add_argument('--slab', type=float, default=8.0, help='render slab half-thickness in vx (default 8)')
+    ap.add_argument('--slab-um', type=float, help='render slab half-thickness in um (overrides --slab; use on fine volumes)')
+    ap.add_argument('--contact-um', type=float, help='contact distance in um (default 4 vx)')
     ap.add_argument('--render-scale', type=float, help='grid nodes per render pixel (default: scale from meta.json)')
     ap.add_argument('--render', help="this surface's render or prediction image (any size: pixel = node / --render-scale)")
     ap.add_argument('--neighbour-renders', nargs='*', default=[], help='renders of the --neighbours, same order and same scale: gives <neighbour>:echo')
@@ -371,7 +376,7 @@ def main(argv=None):
     if not (a.px or a.box or a.mask or a.node or a.mask_threshold is not None): ap.error('give at least one --px, --box, --node, --mask or --mask-threshold')
     if a.neighbour_renders and len(a.neighbour_renders) != len(a.neighbours): ap.error('--neighbour-renders needs one image per --neighbours folder')
     rows = run(a.seg, a.neighbours, a.out, [_ints(p) for p in a.px], [_ints(b) for b in a.box], a.mask, a.voxel_um, a.disc_mm, a.slab, a.render_scale, not a.no_figure, [_ints(n) for n in a.node],
-               a.render, a.neighbour_renders, a.mask_threshold, a.mask_components, a.min_nodes)
+               a.render, a.neighbour_renders, a.mask_threshold, a.mask_components, a.min_nodes, a.slab_um, a.contact_um)
     if len(rows) <= 20:
         for r in rows: print(f"{r['feature']}: {r['verdict']} {r.get('with', '')}  seat {r['seat_pct']} %  edge {r['region_edge_mm']} mm (unpadded {r['region_edge_mm_unpadded']})")
     print(open(os.path.join(a.out, 'summary.txt')).read(), end='')

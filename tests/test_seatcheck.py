@@ -145,3 +145,18 @@ def test_densify_has_no_stray_points_and_crop_is_exact():
     crop = sc.dense_tree(G, V, lo=lo, hi=hi)
     Q = G[V & np.all((G >= lo + 60) & (G <= hi - 60), axis=-1)] + (0, 0, 7.0)
     assert np.allclose(full[0].query(Q)[0], crop[0].query(Q)[0])
+
+
+def test_physical_thresholds_and_edge_too(tmp_path):
+    """--slab-um / --contact-um scale with the voxel size; a CONTACT feature that also runs off the surface says so."""
+    G = curved()
+    N = sc.normals(G)
+    write(tmp_path / "t", G)
+    write(tmp_path / "n", G + 6.0 * N)
+    # 6 vx at 10 um = 60 um: inside a 63 um slab, outside a 50 um slab, CONTACT with a 70 um contact distance
+    run = lambda **kw: sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False, **kw)[0]
+    assert run(slab_um=63.0)["verdict"] == "SHARED"
+    assert run(slab_um=50.0)["verdict"] == "SEATED"
+    assert run(contact_um=70.0)["verdict"] == "CONTACT"
+    edge = sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(2 * 20, 600)], voxel_um=UM, figure=False, contact_um=70.0)[0]
+    assert edge["verdict"] == "CONTACT" and edge["edge_too"] is True and edge["seat_pct"] < 100
