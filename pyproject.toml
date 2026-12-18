@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seatcheck"
+version = "0.1.0"
+description = "Does a feature on a scroll-surface render sit on that sheet? True-edge distance, disc seat, and which wrap the render slab samples (tifxyz)."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.24", "scipy>=1.10", "Pillow>=9"]
+
+[project.scripts]
+seatcheck = "seatcheck:main"
+seatcheck-selftest = "selftest:main"
+
+[tool.setuptools]
+py-modules = ["seatcheck", "selftest"]
