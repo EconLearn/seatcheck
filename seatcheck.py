@@ -365,12 +365,13 @@ def _figure(G, V, N, reg, rc, trees, names, slab, um, sampling, path, lab, row, 
         if 0 <= r0 - R0 < H and 0 <= c0 - C0 < W: a[r0 - R0, c0 - C0] = (255, 200, 0)
         ims.append((t, Image.fromarray(np.kron(a, np.ones((k, k, 1), np.uint8)))))
     pw = ims[0][1].width; gap = 10
-    canvas = Image.new('RGB', (len(ims) * (pw + gap) - gap + 8, ims[0][1].height + 64), 'white')
+    canvas = Image.new('RGB', (max(len(ims) * (pw + gap) - gap + 8, 330), ims[0][1].height + 80), 'white')
     dr = ImageDraw.Draw(canvas)
     dr.text((4, 2), f"{lab}: {row['verdict']} {row.get('with', '')}", fill=(0, 0, 0))
-    dr.text((4, 17), f"seat {row['seat_pct']} %, edge {row['region_edge_mm']} mm (naive EDT {row['region_edge_mm_unpadded']}); window +-{half_mm:g} mm", fill=(0, 0, 0))
+    dr.text((4, 17), f"seat {row['seat_pct']} %; edge at centre {row['centre_edge_mm']} mm (naive EDT {row['centre_edge_mm_unpadded']})", fill=(0, 0, 0))
+    dr.text((4, 32), f"nearest edge over feature {row['region_edge_mm']} mm (naive {row['region_edge_mm_unpadded']}); +-{half_mm:g} mm window", fill=(0, 0, 0))
     for n_, (t, im) in enumerate(ims):
-        x = 4 + n_ * (pw + gap); dr.text((x, 44), t[:60], fill=(0, 0, 0)); canvas.paste(im, (x, 60))
+        x = 4 + n_ * (pw + gap); dr.text((x, 58), t[:60], fill=(0, 0, 0)); canvas.paste(im, (x, 74))
     canvas.save(path)
 
 def main(argv=None):
@@ -400,7 +401,7 @@ def main(argv=None):
     rows = run(a.seg, a.neighbours, a.out, [_ints(p) for p in a.px], [_ints(b) for b in a.box], a.mask, a.voxel_um, a.disc_mm, a.slab, a.render_scale, not a.no_figure, [_ints(n) for n in a.node],
                a.render, a.neighbour_renders, a.mask_threshold, a.mask_components, a.min_nodes, a.slab_um, a.contact_um, a.allow_size_mismatch)
     if len(rows) <= 20:
-        for r in rows: print(f"{r['feature']}: {r['verdict']} {r.get('with', '')}  seat {r['seat_pct']} %  edge {r['region_edge_mm']} mm (unpadded {r['region_edge_mm_unpadded']})")
+        for r in rows: print(f"{r['feature']}: {r['verdict']} {r.get('with', '')}  seat {r['seat_pct']} %  edge at centre {r['centre_edge_mm']} mm (naive {r['centre_edge_mm_unpadded']}), nearest over feature {r['region_edge_mm']} mm (naive {r['region_edge_mm_unpadded']})")
     print(open(os.path.join(a.out, 'summary.txt')).read(), end='')
     return 0
 

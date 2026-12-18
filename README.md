@@ -80,10 +80,10 @@ Sensitivity on w076 (measured):
 ## The edge bug, on a public mesh
 The public PHerc0172 auto-grown tile `20251115002747-auto_grown_20251115002740308_7_flatboi` (volume 20241024131838) is valid up to the first row of its array. At grid node (0, 151), on that border:
 
-| | edge distance | disc seat (1 mm) | verdict |
-|---|---|---|---|
-| naive `distance_transform_edt` | 7.73 mm | n/a | (looks interior) |
-| seatcheck (border counted as edge) | **0.16 mm** | 55 % | **EDGE** |
+| | edge distance at the node | nearest edge over the 1 mm disc | disc seat | verdict |
+|---|---|---|---|---|
+| naive `distance_transform_edt` | 7.73 mm | 6.78 mm | n/a | (looks interior) |
+| seatcheck (border counted as edge) | **0.16 mm** | **0.16 mm** | 55 % | **EDGE** |
 
 ![tile border](figures/fig3_0172_tile_border.png)
 
@@ -96,7 +96,7 @@ It bites wherever a mesh's valid region reaches the end of its array: tiles, cro
 
 ## What it outputs (in `--out`)
 - **`seat.csv` / `seat.md`:** one row per feature.
-  - `on_mesh`, `seat_pct`, `centre_edge_mm` and `region_edge_mm`, plus `*_unpadded`, the naive value, for comparison.
+  - `on_mesh`, `seat_pct`, `centre_edge_mm` (at the feature's centre node) and `region_edge_mm` (the nearest edge over the whole feature), each with `*_unpadded`, the naive value, for comparison.
   - Per neighbour: `median_offset_vx` (signed, + = along this surface's normal), `in_slab_pct`, `contact_pct`, `echo` (the neighbour's render where it lies in the slab on the node's normal ray) and `echo_nearest` (the same at its nearest point, the control).
   - `verdict` and `with` (which neighbour).
 - **`summary.txt`:** the verdict counts and the echo table above.
