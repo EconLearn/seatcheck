@@ -127,7 +127,7 @@ Features:
 Render pixel → node: a tifxyz render has one pixel per voxel step, i.e. 1/scale pixels per node. `--render-scale` is the number of nodes per pixel: 0.05 for a full-resolution render, 0.4 for the public `ink-detection/downsampled/*-ds8.jpg` predictions.
 
 ## Known-answer self-test
-`seatcheck-selftest` (and `pytest tests`, 20 tests) builds synthetic surfaces with known answers:
+`seatcheck-selftest` (and `pytest tests`, 21 tests) builds synthetic surfaces with known answers:
 - the edge distance on a 100 %-valid grid (the naive EDT gives `inf`);
 - the disc seat against the circular-segment formula;
 - a neighbour shifted along the normal by +2 / ±6 / +14 vx, which must give the right signed offset and CONTACT / SHARED / SEATED;

@@ -180,3 +180,15 @@ def test_sparse_densify_warns(tmp_path, capsys):
     assert "too sparse" in capsys.readouterr().err
     sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False)
     assert "too sparse" not in capsys.readouterr().err
+
+
+def test_default_densify_silent_on_real_node_steps(tmp_path, capsys):
+    """Public meshes have node steps of ~20.02 vx: the default k=4 with a 4 vx contact must not warn."""
+    r, c = np.mgrid[0:60, 0:80].astype(np.float64)
+    G = np.stack([1000 + c * 20.03, 1000 + r * 20.03, np.full_like(r, 1000.0)], -1)
+    write(tmp_path / "t", G)
+    write(tmp_path / "n", G + (0, 0, 3.0))
+    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False)
+    assert "too sparse" not in capsys.readouterr().err
+    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False, densify=2, contact_um=70.0)
+    assert "too sparse" in capsys.readouterr().err                          # 10 vx spacing v 7 vx contact still warns
