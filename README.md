@@ -1,0 +1,133 @@
+# seatcheck
+
+**Is a feature you see on a scroll-surface render really on that sheet, or is it the next wrap showing through?**
+
+seatcheck takes a traced surface (tifxyz), optionally its render or ink prediction, and its neighbouring wraps. For each feature, given as a pixel, a box or a mask on the render, it reports:
+- **seat:** whether the feature sits on valid surface, and what share of it does;
+- **true edge:** how far it is from the surface's real edge, counting the end of the array as edge;
+- **slab:** which other wraps lie inside the render slab at that spot (signed offset, share of the feature);
+- **echo:** whether the other wrap's own render shows the same thing at the same 3D spot.
+
+It needs only CPU: a 100 cm² surface with two neighbours takes about 5 s.
+
+![a feature where the neighbouring wrap lies inside the render slab](figures/fig1_0172_w076_shared.png)
+
+## Why it matters
+- Renders, and ink predictions made from them, integrate a slab of CT around the surface (typically ±8-12 voxels).
+- Where another wrap lies inside that slab, or where two winding traces coincide, the same ink can be reported on two windings.
+- A surface's edge is also not always where the code thinks it is. `scipy.ndimage.distance_transform_edt` measures distance to zeros *inside* the array, so on a grid that is valid up to its border it reports a node *on* the border as millimetres from any edge.
+
+seatcheck answers these per feature and changes no mesh. Use it on any tracer's output, before attributing a feature to a winding.
+
+## Install
+```
+pip install git+https://github.com/EconLearn/seatcheck        # gives `seatcheck` and `seatcheck-selftest`
+```
+Or from a clone: `pip install -r requirements.txt` (numpy, scipy, Pillow) and run `python3 seatcheck.py ...`.
+
+## Quick start (public data, ~10 MB)
+```
+python3 fetch_demo.py          # PHerc0172 w075 / w076 / w077 meshes + their public ink predictions into ./data
+seatcheck-selftest             # synthetic known answers (or: python3 -m selftest)
+
+# every ink blob (prediction >= 0.5, >= 20 grid nodes) on w076, against the adjacent windings and their own predictions
+seatcheck --seg data/PHerc0172_w076 --neighbours data/PHerc0172_w075 data/PHerc0172_w077 \
+  --render data/PHerc0172_w076_ink_ds8.jpg --neighbour-renders data/PHerc0172_w075_ink_ds8.jpg data/PHerc0172_w077_ink_ds8.jpg \
+  --render-scale 0.4 --voxel-um 7.91 --mask-threshold 0.5 --mask-components --min-nodes 20 --out out/w076_ink
+```
+The output, measured on a laptop CPU in 5.6 s:
+```
+504 features; verdicts: SEATED 280, CONTACT PHerc0172_w075 124, SHARED PHerc0172_w075 55, SHARED PHerc0172_w077 27, CONTACT PHerc0172_w077 18
+PHerc0172_w075 render >= 0.5 at its point nearest the feature, by verdict: CONTACT 87 % of 124; SHARED 47 % of 55; SEATED 10 % of 280
+PHerc0172_w077 render >= 0.5 at its point nearest the feature, by verdict: CONTACT 56 % of 18; SHARED 52 % of 27; SEATED 12 % of 280
+```
+
+## Result on public data: PHerc0172 w076 (measured, one winding, one model, threshold 0.5)
+- 504 predicted-ink blobs on w076.
+- **142 (28 %) lie where an adjacent winding trace is within 4 voxels** (CONTACT): the two traces sample the same voxels there.
+- **Another 82 (16 %) have an adjacent winding inside the ±8-voxel render slab** (SHARED).
+
+At each blob, look at the *adjacent* winding's own prediction at the nearest point:
+
+| verdict of the w076 blob | w075's prediction is ink (≥ 0.5) | w077's prediction is ink (≥ 0.5) |
+|---|---|---|
+| CONTACT (neighbour within 4 vx) | **87 %** of 124 | 56 % of 18 |
+| SHARED (neighbour inside the slab) | 47 % of 55 | 52 % of 27 |
+| SEATED (no neighbour in the slab) | 10 % of 280 | 12 % of 280 |
+| base rate (all of that winding's prediction) | 11 % | 9.5 % |
+
+Where the traces coincide, the same predicted ink appears on both windings. Where no neighbour is in the slab, the neighbour's prediction is at its base rate. So before reading a CONTACT or SHARED blob as text on w076, check which winding it belongs to. Fig. 1 shows a SHARED spot: the neighbour's own prediction at the same 3D spots repeats w076's pattern. Fig. 2 shows a SEATED spot for contrast.
+
+![a seated feature](figures/fig2_0172_w076_seated.png)
+
+Reproduce the table with the Quick-start command; the rows are in `out/w076_ink/seat.csv`.
+
+## The edge bug, on a public mesh
+The public PHerc0172 auto-grown tile `20251115002747-auto_grown_20251115002740308_7_flatboi` (volume 20241024131838) is valid up to the first row of its array. At grid node (0, 151), on that border:
+
+| | edge distance | disc seat (1 mm) | verdict |
+|---|---|---|---|
+| naive `distance_transform_edt` | 7.73 mm | n/a | (looks interior) |
+| seatcheck (border counted as edge) | **0.16 mm** | 55 % | **EDGE** |
+
+![tile border](figures/fig3_0172_tile_border.png)
+
+Survey (measured, in progress: 105 public meshes of PHerc0009B, 0139 and 0172 so far):
+- Only 9 have valid nodes on the array border: 8 of them are tiles of one PHerc0172 auto-grown surface, plus one PHerc0009B auto-grown mesh.
+- On those 9, the naive distance is overstated by up to 7.6 mm.
+- Published whole meshes normally carry an invalid margin, so the naive and correct distances agree on them.
+
+The bug bites when you tile, crop or sub-window a surface, which is exactly when you are least likely to check.
+
+## What it outputs (in `--out`)
+- **`seat.csv` / `seat.md`:** one row per feature.
+  - `on_mesh`, `seat_pct`, `centre_edge_mm` and `region_edge_mm`, plus `*_unpadded`, the naive value, for comparison.
+  - Per neighbour: `median_offset_vx` (signed, + = along this surface's normal), `in_slab_pct`, `contact_pct`, `echo` (the neighbour's render where it lies in the slab on the node's normal ray) and `echo_nearest` (the same at its nearest point, the control).
+  - `verdict` and `with` (which neighbour).
+- **`summary.txt`:** the verdict counts and the echo table above.
+- **`seat_<i>.png`** (unless `--no-figure`): a ±3 mm same-spot figure in three panels: the seat map (blue = a wrap inside the slab), this surface's render, and the neighbour's own render at the same 3D spots.
+
+Verdicts, in order of precedence:
+
+| verdict | meaning |
+|---|---|
+| OFF_MESH | the feature's centre is not on a valid node |
+| CONTACT | a neighbour lies within 4 vx over ≥ half the feature: the traces share voxels, so the render cannot tell the wraps apart |
+| SHARED | a neighbour lies inside the slab (on the normal ray) over ≥ half the feature: the render mixes two wraps |
+| EDGE | part of the feature runs off the surface (seat < 100 %) |
+| SEATED | on the surface, fully seated, no neighbour inside the slab over half the feature |
+
+Features:
+- `--px u,v` (a disc of `--disc-mm`, default 1 mm);
+- `--box u0,v0,u1,v1`;
+- `--node r,c` (grid coordinates);
+- `--mask PNG`, or `--mask-threshold T` on `--render`; add `--mask-components` to make each blob its own feature.
+
+Render pixel → node: a tifxyz render has one pixel per voxel step, i.e. 1/scale pixels per node. `--render-scale` is the number of nodes per pixel: 0.05 for a full-resolution render, 0.4 for the public `ink-detection/downsampled/*-ds8.jpg` predictions.
+
+## Known-answer self-test
+`seatcheck-selftest` (and `pytest tests`, 16 tests) builds synthetic surfaces with known answers:
+- the edge distance on a 100 %-valid grid (the naive EDT gives `inf`);
+- the disc seat against the circular-segment formula;
+- a neighbour shifted along the normal by +2 / ±6 / +14 vx, which must give the right signed offset and CONTACT / SHARED / SEATED;
+- a neighbour that covers half the feature, which must give about 50 % in the slab, not 100 %;
+- a blob drawn on both wraps' renders (echo ≈ 1) and a blob on one wrap only (echo 0).
+
+An independent known-answer bench, written from the spec without reading this code, also passes 24/24.
+
+## Limits
+- **Traced neighbours only.** seatcheck only sees neighbours that have been traced; an untraced wrap inside the slab is invisible to it.
+- **Echo shows co-occurrence, not cause.** It says the other wrap's prediction shows ink at that spot. Which wrap the ink physically belongs to still needs the CT.
+- **Thresholds are judgement calls.** The 4 vx contact, the ±8 vx slab, the ≥ 50 % rules and the 1 mm disc are reasonable defaults, not calibrated values; set `--slab` to the half-thickness your renders used.
+- **Resolution.** The edge distance is to the nearest invalid node, so it resolves one node step (~0.16 mm at 20-voxel nodes, 7.91 µm). The public ds8 predictions are 8× downsampled.
+- **Coordinate frame.** Renders and predictions must come from the same mesh and volume as the `--seg` surface: the same tifxyz grid.
+
+## Related
+[ghostkit](https://github.com/EconLearn/ghostkit) measures neighbouring wraps over whole surfaces (coincident traces, duplicate meshes). seatcheck works per feature, on a render: is *this* blob seated on *this* sheet?
+
+## Data and citation
+Meshes and predictions: **Vesuvius Challenge open data** (https://scrollprize.org/data; bucket `vesuvius-challenge-open-data`), **CC BY-NC 4.0**.
+- PHerc0172 segments 20251113204233-w075, 20251106170358-w076, 20251106133152-w077 (flatboi meshes) on volume **20241024131838** (7.91 µm), and their public timesformer ink-detection predictions (`…november19…-ds8.jpg`).
+- The auto-grown tile 20251115002747-…_7_flatboi on the same volume.
+
+`fetch_demo.py` downloads them; no data is redistributed here. Code: MIT (see LICENSE).
