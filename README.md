@@ -77,6 +77,8 @@ Sensitivity on w076 (measured):
 - SHARED depends strongly on the slab: 10 / 16 / 34 % for ±6 / ±8 / ±12 vx.
 - The ink threshold matters little: CONTACT is 30 / 28 / 29 % at 0.4 / 0.5 / 0.6.
 
+**Scroll-wide (PHerc0172, 42 windings, 20,997 ink blobs; measured):** 9.1 % of predicted-ink blobs are CONTACT with an adjacent winding trace. Per winding the share is 0.8-27.6 %, and the echo pattern holds on all 42. Table and method: [results/contact_PHerc0172.md](results/contact_PHerc0172.md); reproduce with `examples/contact_by_winding.py`.
+
 ## The edge bug, on a public mesh
 The public PHerc0172 auto-grown tile `20251115002747-auto_grown_20251115002740308_7_flatboi` (volume 20241024131838) is valid up to the first row of its array. At grid node (0, 151), on that border:
 
