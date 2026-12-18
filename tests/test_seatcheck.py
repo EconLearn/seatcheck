@@ -128,3 +128,20 @@ def test_echo_and_mask_components(tmp_path):
     assert a["render_mean"] == pytest.approx(1.0) and a["n:echo"] > 0.9      # the same blob on both wraps
     assert b["n:echo"] < 0.1                                                 # only on the target
     assert a["region_nodes"] == 36
+
+
+def test_densify_has_no_stray_points_and_crop_is_exact():
+    """Densified points stay on the surface (none pulled towards invalid nodes) and cropping the neighbour gives the same
+    distances for every query inside the crop box."""
+    G = curved()
+    V = np.ones(G.shape[:2], bool)
+    V[20:30, 30:45] = False                      # a hole
+    V[:, :3] = False                             # an invalid margin
+    P, RC = sc.densify(G, V)
+    full = sc.dense_tree(G, V)
+    d, _ = sc.cKDTree(G[V]).query(P)
+    assert d.max() <= STEP          # every point lies inside its own grid cell (stray rim points would be 100s of vx away)
+    lo, hi = G[V].min(0) + 200, G[V].max(0) - 200
+    crop = sc.dense_tree(G, V, lo=lo, hi=hi)
+    Q = G[V & np.all((G >= lo + 60) & (G <= hi - 60), axis=-1)] + (0, 0, 7.0)
+    assert np.allclose(full[0].query(Q)[0], crop[0].query(Q)[0])

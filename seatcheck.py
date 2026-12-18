@@ -54,9 +54,53 @@ def node_spacing(G, V):
     dx = np.linalg.norm(np.diff(G, axis=1), axis=-1)[V[:, 1:] & V[:, :-1]]; dy = np.linalg.norm(np.diff(G, axis=0), axis=-1)[V[1:] & V[:-1]]
     return float(np.median(dx)), float(np.median(dy))
 
-def dense_tree(G, V, k=4):
-    Gd = np.stack([zoom(np.where(V, G[..., i], 0), k, order=1) for i in range(3)], -1); Vd = zoom(V.astype(np.uint8), k, order=0) > 0
-    P = Gd[Vd].astype(np.float32); return cKDTree(P), P, np.argwhere(Vd) / k   # tree, points, their (row, col) on the grid
+def densify(G, V, k=4):
+    """Points of the surface at 1/k node steps: every valid node, plus bilinear points inside each grid cell whose four
+    corners are all valid (no interpolation with invalid nodes, so no stray points at the rim; independent of cropping).
+    Returns points (n, 3) float32 and their fractional (row, col)."""
+    pts, rcs = [G[V].astype(np.float32)], [np.argwhere(V).astype(np.float32)]
+    cell = V[:-1, :-1] & V[1:, :-1] & V[:-1, 1:] & V[1:, 1:]
+    ci = np.argwhere(cell)
+    if len(ci):
+        a, b = G[:-1, :-1][cell].astype(np.float32), G[1:, :-1][cell].astype(np.float32)
+        c, d = G[:-1, 1:][cell].astype(np.float32), G[1:, 1:][cell].astype(np.float32)
+        for i in range(k):
+            for j in range(k):
+                if i == 0 and j == 0: continue                     # the node itself is already in
+                u, v = i / k, j / k                                # u along rows, v along columns
+                pts.append((1 - u) * (1 - v) * a + u * (1 - v) * b + (1 - u) * v * c + u * v * d)
+                rcs.append(ci.astype(np.float32) + (u, v))
+    # cell edges on the rim (both ends valid, cell not fully valid) are covered along their line
+    for axis in (0, 1):
+        e = (V[:-1, :] & V[1:, :]) if axis == 0 else (V[:, :-1] & V[:, 1:])
+        full = np.zeros_like(e)
+        if axis == 0:
+            full[:, :-1] |= cell; full[:, 1:] |= cell
+        else:
+            full[:-1, :] |= cell; full[1:, :] |= cell
+        e &= ~full
+        ei = np.argwhere(e)
+        if not len(ei): continue
+        p0 = G[ei[:, 0], ei[:, 1]].astype(np.float32)
+        p1 = G[ei[:, 0] + (axis == 0), ei[:, 1] + (axis == 1)].astype(np.float32)
+        for i in range(1, k):
+            t = i / k
+            pts.append((1 - t) * p0 + t * p1); rcs.append(ei.astype(np.float32) + ((t, 0) if axis == 0 else (0, t)))
+    return np.concatenate(pts), np.concatenate(rcs)
+
+def dense_tree(G, V, k=4, lo=None, hi=None):
+    """KD-tree of the surface densified k x (see densify), optionally only the part inside the 3D box [lo, hi] (plus one
+    node of margin in the grid), which keeps memory small for big neighbours. Returns tree, points, their (row, col)."""
+    r0 = c0 = 0
+    if lo is not None:
+        inb = V & np.all((G >= lo) & (G <= hi), axis=-1)
+        rows, cols = np.where(inb.any(1))[0], np.where(inb.any(0))[0]
+        if not len(rows): return cKDTree(np.full((1, 3), 1e12)), np.full((1, 3), 1e12, np.float32), np.zeros((1, 2))
+        r0, r1 = max(rows[0] - 1, 0), min(rows[-1] + 2, V.shape[0]); c0, c1 = max(cols[0] - 1, 0), min(cols[-1] + 2, V.shape[1])
+        G, V = G[r0:r1, c0:c1], V[r0:r1, c0:c1]
+    P, RC = densify(G, V, k)
+    if not len(P): return cKDTree(np.full((1, 3), 1e12)), np.full((1, 3), 1e12, np.float32), np.zeros((1, 2))
+    return cKDTree(P), P, RC + (r0, c0)
 
 def load_render(path):
     """Render / prediction image as float 0-1 (uint8 / uint16 scaled by their range; float kept)."""
@@ -172,7 +216,6 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
     sc, sr = node_spacing(G, V); sampling = (sr, sc)          # vx per node step along rows, cols
     N = normals(G)
     names = [os.path.basename(os.path.normpath(n)) for n in neighbours]
-    trees = [dense_tree(*load(n)) for n in neighbours]
     R_img = load_render(render) if render else None
     NR = {nm: load_render(p) for nm, p in zip(names, neighbour_renders)} if neighbour_renders else {}
     feats = []
@@ -206,6 +249,20 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
             idx = np.argwhere(Ms)
             if len(idx): feats.append((f'mask {lab0}', tuple(idx.mean(0)), Ms, int(Ms.sum())))
     E, E0 = edge_distance_nodes(V, sampling, True), edge_distance_nodes(V, sampling, False)
+    # neighbours are only needed near the features (incl. the +-3 mm figure window): crop them to that 3D box
+    allreg = np.zeros(V.shape, bool)
+    for (_, rc_, reg_, _) in feats:
+        allreg |= reg_
+        if figure:
+            hr, hc = int(3e3 / um / sr) + 2, int(3e3 / um / sc) + 2; r_, c_ = int(round(rc_[0])), int(round(rc_[1]))
+            allreg[max(r_ - hr, 0):max(r_ + hr + 1, 0), max(c_ - hc, 0):max(c_ + hc + 1, 0)] = True
+    allreg &= V
+    if allreg.any():
+        margin = max(4 * slab, 50.0)
+        lo, hi = G[allreg].min(0) - margin, G[allreg].max(0) + margin
+    else:
+        lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
+    trees = [dense_tree(*load(n), lo=lo, hi=hi) for n in neighbours]
     rows = []
     for i, (lab, rc, reg, ntot) in enumerate(feats):
         row = dict(feature=lab, **seat_feature(G, V, reg, ntot, rc, um, sampling, trees, names, slab, N, E, E0, R_img, NR, scale))
