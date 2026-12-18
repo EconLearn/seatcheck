@@ -224,7 +224,10 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
         allow_size_mismatch=False):
     os.makedirs(out, exist_ok=True)
     G, V = load(seg); m = meta(seg)
-    scale = render_scale or (m.get('scale') or [0.05, 0.05])[0]
+    scale = render_scale or (m.get('scale') or [None])[0]
+    if not scale:
+        scale = 0.05
+        if px or boxes or mask or render: print('WARNING meta.json has no scale: assuming 0.05 (20 render px per node); pass --render-scale', file=__import__('sys').stderr)
     um = voxel_um or m.get('voxelsize') or m.get('voxel_size_um') or m.get('voxel_um')
     if not um: raise SystemExit('voxel size unknown: pass --voxel-um (e.g. 7.91, 8.64, 9.362)')
     um = float(um)
