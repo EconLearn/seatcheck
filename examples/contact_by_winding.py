@@ -32,6 +32,9 @@ def main():
     ap.add_argument("--scroll", required=True); ap.add_argument("--volume", required=True); ap.add_argument("--voxel-um", type=float, required=True)
     ap.add_argument("--model", default="november19", help="substring of the prediction file name")
     ap.add_argument("--threshold", type=float, default=0.5); ap.add_argument("--min-nodes", type=int, default=20)
+    ap.add_argument("--slab-um", type=float, help="slab half-thickness in um (default 8 vx)"); ap.add_argument("--contact-um", type=float, help="contact distance in um (default 4 vx)")
+    ap.add_argument("--densify", type=int, default=4, help="neighbour points per node step (2 for fine volumes: ~4x less memory)")
+    ap.add_argument("--only", help="comma-separated windings to run (default: all)")
     ap.add_argument("--cache", required=True); ap.add_argument("--out", required=True)
     a = ap.parse_args()
     _, segs = ls(f"{a.scroll}/segments/", "/")
@@ -56,9 +59,11 @@ def main():
         wr = csv.DictWriter(f, keys); wr.writeheader()
         for w in sorted(W):
             if w - 1 not in W or w + 1 not in W: continue
+            if a.only and w not in {int(x) for x in a.only.split(",")}: continue
             lo, me, hi = fetch(w - 1), fetch(w), fetch(w + 1)
             R = sc.run(me, [lo, hi], os.path.join(a.cache, "_out"), voxel_um=a.voxel_um, render_scale=0.4, figure=False, render=me + "/ink.jpg",
-                       neighbour_renders=[lo + "/ink.jpg", hi + "/ink.jpg"], mask_threshold=a.threshold, mask_components=True, min_nodes=a.min_nodes)
+                       neighbour_renders=[lo + "/ink.jpg", hi + "/ink.jpg"], mask_threshold=a.threshold, mask_components=True, min_nodes=a.min_nodes,
+                       slab_um=a.slab_um, contact_um=a.contact_um, densify=a.densify)
             nl, nh = os.path.basename(lo), os.path.basename(hi)
             def share(rs, ks):
                 v = [float(r[k]) >= a.threshold for r in rs for k in ks(r) if r.get(k) not in (None, "")]

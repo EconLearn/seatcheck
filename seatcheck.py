@@ -221,7 +221,7 @@ def _ints(s): return [float(x) for x in s.split(',')]
 
 def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm=1.0, slab=8.0, render_scale=None, figure=True, nodes=(),
         render=None, neighbour_renders=(), mask_threshold=None, mask_components=False, min_nodes=4, slab_um=None, contact_um=None,
-        allow_size_mismatch=False):
+        allow_size_mismatch=False, densify=4):
     os.makedirs(out, exist_ok=True)
     G, V = load(seg); m = meta(seg)
     scale = render_scale or (m.get('scale') or [None])[0]
@@ -286,7 +286,7 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
         lo, hi = G[allreg].min(0) - margin, G[allreg].max(0) + margin
     else:
         lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
-    trees = [dense_tree(*load(n), lo=lo, hi=hi) for n in neighbours]
+    trees = [dense_tree(*load(n), k=densify, lo=lo, hi=hi) for n in neighbours]
     rows = []
     for i, (lab, rc, reg, ntot) in enumerate(feats):
         row = dict(feature=lab, **seat_feature(G, V, reg, ntot, rc, um, sampling, trees, names, slab, N, E, E0, R_img, NR, scale, contact))
@@ -393,13 +393,14 @@ def main(argv=None):
     ap.add_argument('--mask-threshold', type=float, help='use render >= T (0-1) as the feature mask')
     ap.add_argument('--mask-components', action='store_true', help='each 8-connected blob of the mask is its own feature')
     ap.add_argument('--min-nodes', type=int, default=4, help='smallest blob kept with --mask-components (grid nodes)')
+    ap.add_argument('--densify', type=int, default=4, help='neighbour points per node step (default 4; 2 cuts memory ~4x on fine volumes)')
     ap.add_argument('--allow-size-mismatch', action='store_true', help='run even if a render does not match its mesh grid at --render-scale')
     ap.add_argument('--no-figure', action='store_true')
     a = ap.parse_args(argv)
     if not (a.px or a.box or a.mask or a.node or a.mask_threshold is not None): ap.error('give at least one --px, --box, --node, --mask or --mask-threshold')
     if a.neighbour_renders and len(a.neighbour_renders) != len(a.neighbours): ap.error('--neighbour-renders needs one image per --neighbours folder')
     rows = run(a.seg, a.neighbours, a.out, [_ints(p) for p in a.px], [_ints(b) for b in a.box], a.mask, a.voxel_um, a.disc_mm, a.slab, a.render_scale, not a.no_figure, [_ints(n) for n in a.node],
-               a.render, a.neighbour_renders, a.mask_threshold, a.mask_components, a.min_nodes, a.slab_um, a.contact_um, a.allow_size_mismatch)
+               a.render, a.neighbour_renders, a.mask_threshold, a.mask_components, a.min_nodes, a.slab_um, a.contact_um, a.allow_size_mismatch, a.densify)
     if len(rows) <= 20:
         for r in rows: print(f"{r['feature']}: {r['verdict']} {r.get('with', '')}  seat {r['seat_pct']} %  edge at centre {r['centre_edge_mm']} mm (naive {r['centre_edge_mm_unpadded']}), nearest over feature {r['region_edge_mm']} mm (naive {r['region_edge_mm_unpadded']})")
     print(open(os.path.join(a.out, 'summary.txt')).read(), end='')
