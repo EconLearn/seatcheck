@@ -72,12 +72,12 @@ The public PHerc0172 auto-grown tile `20251115002747-auto_grown_2025111500274030
 
 ![tile border](figures/fig3_0172_tile_border.png)
 
-Survey (measured, in progress: 105 public meshes of PHerc0009B, 0139 and 0172 so far):
-- Only 9 have valid nodes on the array border: 8 of them are tiles of one PHerc0172 auto-grown surface, plus one PHerc0009B auto-grown mesh.
-- On those 9, the naive distance is overstated by up to 7.6 mm.
-- Published whole meshes normally carry an invalid margin, so the naive and correct distances agree on them.
+Survey of 302 public meshes (PHerc0009B, 0139, 0172, 0343P, 0500P2, 0814, 1447, 1667 and PHercParis4, one volume per scroll; measured; reproduce with `python3 survey/border_survey.py survey/meshes.txt out.csv`, about 30 min and up to 8 GB for the largest meshes; results in `survey/border_survey.csv`):
+- **54 meshes have valid nodes on the array border.**
+- **On 29 of them the naive distance is overstated by more than 1 mm somewhere (up to 7.6 mm).** These are the PHercParis4 winding-block meshes (19, e.g. `w118-119` 5.7 mm), the PHerc0172 auto-grown tiles (7), and PHerc1667 w018, w023 and the merged w011.
+- The affected nodes are the ones near the border: at most 0.3 % of a mesh is overstated by more than 1 mm. So the error is local, but it is exactly where an "is this feature near the edge?" check matters.
 
-The bug bites when you tile, crop or sub-window a surface, which is exactly when you are least likely to check.
+It bites wherever a mesh's valid region reaches the end of its array: tiles, crops, sub-windows, and meshes saved without a margin.
 
 ## What it outputs (in `--out`)
 - **`seat.csv` / `seat.md`:** one row per feature.
@@ -121,7 +121,7 @@ An independent known-answer bench, written from the spec without reading this co
 - **Echo shows co-occurrence, not cause.** It says the other wrap's prediction shows ink at that spot. Which wrap the ink physically belongs to still needs the CT.
 - **Thresholds are judgement calls.** The 4 vx contact, the ±8 vx slab, the ≥ 50 % rules and the 1 mm disc are reasonable defaults, not calibrated values; set `--slab` to the half-thickness your renders used.
 - **Resolution.** The edge distance is to the nearest invalid node, so it resolves one node step (~0.16 mm at 20-voxel nodes, 7.91 µm). The public ds8 predictions are 8× downsampled.
-- **Coordinate frame.** Renders and predictions must come from the same mesh and volume as the `--seg` surface: the same tifxyz grid.
+- **Coordinate frame.** Renders and predictions must come from the same mesh and volume as the `--seg` surface: the same tifxyz grid. `render_mean` and `echo` use valid nodes only; predictions often have values where the mesh is invalid.
 
 ## Related
 [ghostkit](https://github.com/EconLearn/ghostkit) measures neighbouring wraps over whole surfaces (coincident traces, duplicate meshes). seatcheck works per feature, on a render: is *this* blob seated on *this* sheet?
