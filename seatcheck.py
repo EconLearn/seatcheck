@@ -110,6 +110,19 @@ def load_render(path):
     if a.dtype == np.uint16: return a.astype(np.float32) / 65535
     return a.astype(np.float32)
 
+def check_frame(img, grid_shape, scale, what, allow=False):
+    """A render made on this grid has (grid size / scale) pixels, +-1 px of rounding. Anything else means the render was
+    made on another mesh or at another scale: refuse (or warn with allow=True)."""
+    want = (grid_shape[0] / scale, grid_shape[1] / scale)
+    bad = [abs(img.shape[i] - want[i]) > max(2.0, 0.01 * want[i]) for i in (0, 1)]
+    if any(bad):
+        msg = (f'{what}: render is {img.shape[1]} x {img.shape[0]} px, but the mesh grid {grid_shape[1]} x {grid_shape[0]} at '
+               f'--render-scale {scale:g} implies {want[1]:.0f} x {want[0]:.0f}. Wrong mesh, wrong volume or wrong --render-scale?')
+        if not allow: raise SystemExit(msg + ' (pass --allow-size-mismatch to run anyway)')
+        print('WARNING ' + msg, file=__import__('sys').stderr)
+        return False
+    return True
+
 def sample_render(img, rc, scale):
     """Bilinear render value at fractional grid nodes rc (n, 2) -> pixel (row / scale, col / scale)."""
     return map_coordinates(img, [rc[:, 0] / scale, rc[:, 1] / scale], order=1, mode='constant', cval=np.nan)
@@ -207,7 +220,8 @@ def seat_feature(G, V, region, n_total, rc, um, sampling, trees, names, slab=8.0
 def _ints(s): return [float(x) for x in s.split(',')]
 
 def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm=1.0, slab=8.0, render_scale=None, figure=True, nodes=(),
-        render=None, neighbour_renders=(), mask_threshold=None, mask_components=False, min_nodes=4, slab_um=None, contact_um=None):
+        render=None, neighbour_renders=(), mask_threshold=None, mask_components=False, min_nodes=4, slab_um=None, contact_um=None,
+        allow_size_mismatch=False):
     os.makedirs(out, exist_ok=True)
     G, V = load(seg); m = meta(seg)
     scale = render_scale or (m.get('scale') or [0.05, 0.05])[0]
@@ -221,6 +235,10 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
     names = [os.path.basename(os.path.normpath(n)) for n in neighbours]
     R_img = load_render(render) if render else None
     NR = {nm: load_render(p) for nm, p in zip(names, neighbour_renders)} if neighbour_renders else {}
+    if R_img is not None: check_frame(R_img, V.shape, scale, render, allow_size_mismatch)
+    for nm, nbdir in zip(names, neighbours):
+        if nm in NR:
+            check_frame(NR[nm], load(nbdir)[1].shape, scale, nm + ' render', allow_size_mismatch)
     feats = []
     rad = disc_mm * 1e3 / um                                   # disc radius in vx
     for (u, v) in px:
@@ -371,12 +389,13 @@ def main(argv=None):
     ap.add_argument('--mask-threshold', type=float, help='use render >= T (0-1) as the feature mask')
     ap.add_argument('--mask-components', action='store_true', help='each 8-connected blob of the mask is its own feature')
     ap.add_argument('--min-nodes', type=int, default=4, help='smallest blob kept with --mask-components (grid nodes)')
+    ap.add_argument('--allow-size-mismatch', action='store_true', help='run even if a render does not match its mesh grid at --render-scale')
     ap.add_argument('--no-figure', action='store_true')
     a = ap.parse_args(argv)
     if not (a.px or a.box or a.mask or a.node or a.mask_threshold is not None): ap.error('give at least one --px, --box, --node, --mask or --mask-threshold')
     if a.neighbour_renders and len(a.neighbour_renders) != len(a.neighbours): ap.error('--neighbour-renders needs one image per --neighbours folder')
     rows = run(a.seg, a.neighbours, a.out, [_ints(p) for p in a.px], [_ints(b) for b in a.box], a.mask, a.voxel_um, a.disc_mm, a.slab, a.render_scale, not a.no_figure, [_ints(n) for n in a.node],
-               a.render, a.neighbour_renders, a.mask_threshold, a.mask_components, a.min_nodes, a.slab_um, a.contact_um)
+               a.render, a.neighbour_renders, a.mask_threshold, a.mask_components, a.min_nodes, a.slab_um, a.contact_um, a.allow_size_mismatch)
     if len(rows) <= 20:
         for r in rows: print(f"{r['feature']}: {r['verdict']} {r.get('with', '')}  seat {r['seat_pct']} %  edge {r['region_edge_mm']} mm (unpadded {r['region_edge_mm_unpadded']})")
     print(open(os.path.join(a.out, 'summary.txt')).read(), end='')

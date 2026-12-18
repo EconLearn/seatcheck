@@ -160,3 +160,12 @@ def test_physical_thresholds_and_edge_too(tmp_path):
     assert run(contact_um=70.0)["verdict"] == "CONTACT"
     edge = sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(2 * 20, 600)], voxel_um=UM, figure=False, contact_um=70.0)[0]
     assert edge["verdict"] == "CONTACT" and edge["edge_too"] is True and edge["seat_pct"] < 100
+
+
+def test_render_of_another_grid_is_refused(tmp_path):
+    G = flat()
+    write(tmp_path / "t", G)
+    Image.fromarray(np.zeros((60, 40), np.uint8)).save(tmp_path / "half.png")        # half the width of a 60 x 80 grid at 1 px/node
+    with pytest.raises(SystemExit):
+        sc.run(str(tmp_path / "t"), [], str(tmp_path / "o"), voxel_um=UM, render_scale=1.0, render=str(tmp_path / "half.png"), mask_threshold=0.5, figure=False)
+    sc.run(str(tmp_path / "t"), [], str(tmp_path / "o"), voxel_um=UM, render_scale=1.0, render=str(tmp_path / "half.png"), mask_threshold=0.5, figure=False, allow_size_mismatch=True)

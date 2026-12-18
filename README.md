@@ -108,7 +108,7 @@ Features:
 Render pixel → node: a tifxyz render has one pixel per voxel step, i.e. 1/scale pixels per node. `--render-scale` is the number of nodes per pixel: 0.05 for a full-resolution render, 0.4 for the public `ink-detection/downsampled/*-ds8.jpg` predictions.
 
 ## Known-answer self-test
-`seatcheck-selftest` (and `pytest tests`, 18 tests) builds synthetic surfaces with known answers:
+`seatcheck-selftest` (and `pytest tests`, 19 tests) builds synthetic surfaces with known answers:
 - the edge distance on a 100 %-valid grid (the naive EDT gives `inf`);
 - the disc seat against the circular-segment formula;
 - a neighbour shifted along the normal by +2 / ±6 / +14 vx, which must give the right signed offset and CONTACT / SHARED / SEATED;
@@ -123,7 +123,7 @@ An independent known-answer bench, written from the spec without reading this co
 - **Echo shows co-occurrence, not cause.** It says the other wrap's prediction shows ink at that spot. Which wrap the ink physically belongs to still needs the CT.
 - **Thresholds are judgement calls, in voxels by default.** The 4 vx contact, the ±8 vx slab, the ≥ 50 % rules and the 1 mm disc are reasonable defaults, not calibrated values. Set `--slab` (or `--slab-um`) to the half-thickness your render actually used. On a finer volume (e.g. 2.4 µm), 8 vx is only ±19 µm, so give `--slab-um` / `--contact-um` to keep the physical size.
 - **Resolution.** The edge distance is to the nearest invalid node, so it resolves one node step (~0.16 mm at 20-voxel nodes, 7.91 µm). The public ds8 predictions are 8× downsampled.
-- **Coordinate frame.** Renders and predictions must come from the same mesh and volume as the `--seg` surface: the same tifxyz grid. `render_mean` and `echo` use valid nodes only; predictions often have values where the mesh is invalid.
+- **Coordinate frame.** Renders and predictions must come from the same mesh and volume as the `--seg` surface: the same tifxyz grid. seatcheck refuses a render whose size does not match grid / `--render-scale` (for example, a prediction made on the `-t2` variant of a mesh). `render_mean` and `echo` use valid nodes only; predictions often have values where the mesh is invalid.
 
 ## Related
 [ghostkit](https://github.com/EconLearn/ghostkit) measures neighbouring wraps over whole surfaces (coincident traces, duplicate meshes). seatcheck works per feature, on a render: is *this* blob seated on *this* sheet?
