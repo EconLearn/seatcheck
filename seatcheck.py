@@ -235,9 +235,9 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
     contact = contact_um / um if contact_um is not None else CONTACT_VX
     if neighbours:
         step = max(node_spacing(*load(neighbours[0])))
-        if step / densify > 1.5 * contact:
+        if step / densify > 1.25 * contact:
             print(f'WARNING neighbour points every {step / densify:.1f} vx (node step {step:.1f} / --densify {densify}) are too sparse for a '
-                  f'{contact:.1f} vx contact distance: CONTACT will be undercounted. Use --densify {int(np.ceil(step / (1.5 * contact)))} or more.',
+                  f'{contact:.1f} vx contact distance: CONTACT will be undercounted. Use --densify {int(np.ceil(step / (1.25 * contact)))} or more.',
                   file=__import__('sys').stderr)
     sc, sr = node_spacing(G, V); sampling = (sr, sc)          # vx per node step along rows, cols
     N = normals(G)
@@ -399,7 +399,7 @@ def main(argv=None):
     ap.add_argument('--mask-threshold', type=float, help='use render >= T (0-1) as the feature mask')
     ap.add_argument('--mask-components', action='store_true', help='each 8-connected blob of the mask is its own feature')
     ap.add_argument('--min-nodes', type=int, default=4, help='smallest blob kept with --mask-components (grid nodes)')
-    ap.add_argument('--densify', type=int, default=4, help='neighbour points per node step (default 4). Lower k cuts memory but needs node step / k <= 1.5 x the contact distance (warned otherwise)')
+    ap.add_argument('--densify', type=int, default=4, help='neighbour points per node step (default 4). Lower k cuts memory but needs node step / k <= 1.25 x the contact distance (warned otherwise)')
     ap.add_argument('--allow-size-mismatch', action='store_true', help='run even if a render does not match its mesh grid at --render-scale')
     ap.add_argument('--no-figure', action='store_true')
     a = ap.parse_args(argv)
