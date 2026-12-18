@@ -1,14 +1,14 @@
 # PHerc0139: CONTACT by winding
 Measured on 18 Dec 2026 with seatcheck 0.1.0:
 `examples/contact_by_winding.py --scroll PHerc0139 --volume 20260102150214 --voxel-um 2.399 --model new_canon --slab-um 63 --contact-um 32 --densify 2`
-- about 26 min on a laptop CPU, up to 6.6 GB of memory, ~25 MB download per winding;
+- about 26 min on a laptop CPU, up to 6.6 GB of memory, ~25 MB download per winding. `--densify 2` is safe here because the contact distance (13.3 vx) is large against the point spacing (~10 vx); at the default 4 vx contact use the default `--densify 4`;
 - the thresholds in µm equal the defaults on a 7.91 µm volume (±8 vx slab, 4 vx contact).
 
 Inputs: the 35 PHerc0139 winding traces (w024-w058) on volume 20260102150214 (2.399 µm) that have traces at w−1 and w+1, with their public `new_canon_autoresearch_recipe` ds8 ink predictions.
 
 - **23500 ink blobs: 19.1 % CONTACT, 11.7 % SHARED.**
 - Per winding, CONTACT has median 13.1 % and range 2.6-86.4 %.
-- The four windings far above the rest match ghostkit's audit of the same traces (measured on another volume, 20250728140407, from geometry alone):
+- The four windings far above the rest are the ones ghostkit's audit finds ≥ 50 % coincident with an adjacent winding (measured on another volume, 20250728140407, from geometry alone; the audit calls w045 / w046 likely one sheet traced twice):
 
 | winding | CONTACT of ink blobs (here) | coincident share of trace (ghostkit audit) |
 |---|---|---|

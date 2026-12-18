@@ -79,7 +79,7 @@ Sensitivity on w076 (measured):
 
 **Scroll-wide (PHerc0172, 42 windings, 20,997 ink blobs; measured):** 9.1 % of predicted-ink blobs are CONTACT with an adjacent winding trace. Per winding the share is 0.8-27.6 %, and the echo pattern holds on all 42. Table and method: [results/contact_PHerc0172.md](results/contact_PHerc0172.md); reproduce with `examples/contact_by_winding.py`.
 
-**Second scroll (PHerc0139, 35 windings, 2.4 µm volume, another public model; measured):** 19.1 % CONTACT, 2.6-86.4 % per winding. The echo holds on all 35 (median 56 % at CONTACT v 10 % at SEATED). The four windings ghostkit's geometry audit flags as traced twice (w041, w042, w045, w046) have 56-86 % of their ink in CONTACT: [results/contact_PHerc0139.md](results/contact_PHerc0139.md).
+**Second scroll (PHerc0139, 35 windings, 2.4 µm volume, another public model; measured):** 19.1 % CONTACT, 2.6-86.4 % per winding. The echo holds on all 35 (median 56 % at CONTACT v 10 % at SEATED). The four windings that ghostkit's geometry audit finds ≥ 50 % coincident with an adjacent winding (w041, w042, w045, w046) have 56-86 % of their ink in CONTACT: [results/contact_PHerc0139.md](results/contact_PHerc0139.md).
 
 ## The edge bug, on a public mesh
 The public PHerc0172 auto-grown tile `20251115002747-auto_grown_20251115002740308_7_flatboi` (volume 20241024131838) is valid up to the first row of its array. At grid node (0, 151), on that border:
@@ -127,7 +127,7 @@ Features:
 Render pixel → node: a tifxyz render has one pixel per voxel step, i.e. 1/scale pixels per node. `--render-scale` is the number of nodes per pixel: 0.05 for a full-resolution render, 0.4 for the public `ink-detection/downsampled/*-ds8.jpg` predictions.
 
 ## Known-answer self-test
-`seatcheck-selftest` (and `pytest tests`, 19 tests) builds synthetic surfaces with known answers:
+`seatcheck-selftest` (and `pytest tests`, 20 tests) builds synthetic surfaces with known answers:
 - the edge distance on a 100 %-valid grid (the naive EDT gives `inf`);
 - the disc seat against the circular-segment formula;
 - a neighbour shifted along the normal by +2 / ±6 / +14 vx, which must give the right signed offset and CONTACT / SHARED / SEATED;

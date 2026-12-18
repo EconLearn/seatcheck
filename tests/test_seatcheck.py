@@ -169,3 +169,14 @@ def test_render_of_another_grid_is_refused(tmp_path):
     with pytest.raises(SystemExit):
         sc.run(str(tmp_path / "t"), [], str(tmp_path / "o"), voxel_um=UM, render_scale=1.0, render=str(tmp_path / "half.png"), mask_threshold=0.5, figure=False)
     sc.run(str(tmp_path / "t"), [], str(tmp_path / "o"), voxel_um=UM, render_scale=1.0, render=str(tmp_path / "half.png"), mask_threshold=0.5, figure=False, allow_size_mismatch=True)
+
+
+def test_sparse_densify_warns(tmp_path, capsys):
+    """20 vx node step / k=2 = 10 vx between neighbour points is too sparse for a 4 vx contact: warn. k=4 (5 vx) is fine."""
+    G = flat()
+    write(tmp_path / "t", G)
+    write(tmp_path / "n", G + (0, 0, 2.0))
+    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False, densify=2)
+    assert "too sparse" in capsys.readouterr().err
+    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False)
+    assert "too sparse" not in capsys.readouterr().err
