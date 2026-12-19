@@ -62,7 +62,7 @@ At each blob, look at the *adjacent* winding's own prediction at the nearest poi
 | SEATED (no neighbour in the slab) | 10 % of 281 | 13 % of 281 |
 | base rate (that winding's prediction on its own valid mesh) | 12.3 % | 13.4 % |
 
-Where the traces coincide, the same predicted ink appears on both windings. Where no neighbour is in the slab, the neighbour's prediction is at (or below) its base rate. So before reading a CONTACT or SHARED blob as text on w076, check which winding it belongs to. Fig. 1 shows a SHARED spot: the neighbour's own prediction at the same 3D spots repeats w076's pattern. Fig. 2 shows a SEATED spot for contrast. (Figures 1-3 were drawn with version 0.1.)
+Where the traces coincide, the same predicted ink appears on both windings. Where no neighbour is in the slab, the neighbour's prediction is at (or below) its base rate. So before reading a CONTACT or SHARED blob as text on w076, check which winding it belongs to. Fig. 1 shows a SHARED spot: the neighbour's own prediction at the same 3D spots repeats w076's pattern. Fig. 2 shows a SEATED spot for contrast. (Figures 1 and 2 are drawn with version 0.2; the same features had the same verdicts with 0.1.)
 
 ![a seated feature](figures/fig2_0172_w076_seated.png)
 
