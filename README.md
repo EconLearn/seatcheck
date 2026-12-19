@@ -1,5 +1,7 @@
 # seatcheck
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EconLearn/seatcheck/blob/main/examples/quickstart.ipynb)
+
 **Is a feature you see on a scroll-surface render really on that sheet, or is it the next wrap showing through?**
 
 seatcheck takes a traced surface (tifxyz), optionally its render or ink prediction, and its neighbouring wraps. For each feature, given as a pixel, a box or a mask on the render, it reports:
@@ -26,6 +28,8 @@ pip install git+https://github.com/EconLearn/seatcheck        # gives `seatcheck
 Or from a clone: `pip install -r requirements.txt` (numpy, scipy, Pillow) and run `python3 seatcheck.py ...`.
 
 ## Quick start (public data, ~17 MB)
+One click, no install: [examples/quickstart.ipynb](examples/quickstart.ipynb) on Colab (free CPU). It runs everything below in about a minute.
+
 ```
 python3 fetch_demo.py          # PHerc0172 w074-w078 meshes + their public ink predictions into ./data
 seatcheck-selftest             # synthetic known answers (or: python3 -m selftest)

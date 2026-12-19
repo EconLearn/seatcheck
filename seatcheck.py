@@ -323,7 +323,7 @@ def summarize(rows, names, thr=0.5):
         for v in ('CONTACT', 'SHARED', 'SEATED', 'EDGE'):
             e = [float(r[k]) for r in rows if r['verdict'] == v and (v in ('SEATED', 'EDGE') or r.get('with') == nm) and r.get(k) not in (None, '')]
             if e: parts.append(f'{v} {100 * np.mean(np.array(e) >= thr):.0f} % of {len(e)}')
-        L.append(f'{nm} render >= {thr:g} at its point nearest the feature, by verdict: ' + '; '.join(parts))
+        if parts: L.append(f'{nm} render >= {thr:g} at its point nearest the feature, by verdict: ' + '; '.join(parts))
     return '\n'.join(L) + '\n'
 
 def _figure(G, V, N, reg, rc, trees, names, slab, um, sampling, path, lab, row, half_mm=3.0, render=None, nb_renders=None, scale=0.05):
