@@ -102,6 +102,93 @@ def dense_tree(G, V, k=4, lo=None, hi=None):
     if not len(P): return cKDTree(np.full((1, 3), 1e12)), np.full((1, 3), 1e12, np.float32), np.zeros((1, 2))
     return cKDTree(P), P, RC + (r0, c0)
 
+def _closest_on_triangles(P, A, B, C):
+    """Closest point to P on triangle ABC, row-wise (Ericson, Real-Time Collision Detection 5.1.5). Returns the point and its
+    barycentric weights (wa, wb, wc)."""
+    ab, ac = B - A, C - A; ap, bp, cp = P - A, P - B, P - C
+    dot = lambda u, v: np.einsum('...i,...i->...', u, v)
+    d1, d2, d3, d4, d5, d6 = dot(ab, ap), dot(ac, ap), dot(ab, bp), dot(ac, bp), dot(ab, cp), dot(ac, cp)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    den = va + vb + vc; den = np.where(np.abs(den) > 1e-12, den, 1e-12)
+    W = np.stack([1 - (vb + vc) / den, vb / den, vc / den], -1)             # interior (the default)
+    done = np.zeros(d1.shape, bool)
+    def put(m, wa, wb, wc):
+        nonlocal done
+        m = m & ~done; W[m] = np.stack([wa, wb, wc], -1)[m]; done |= m
+    one, zero = np.ones_like(d1), np.zeros_like(d1)
+    put((d1 <= 0) & (d2 <= 0), one, zero, zero)                                                    # vertex A
+    put((d3 >= 0) & (d4 <= d3), zero, one, zero)                                                   # vertex B
+    t = d1 / np.where(d1 - d3 != 0, d1 - d3, 1); put((vc <= 0) & (d1 >= 0) & (d3 <= 0), 1 - t, t, zero)   # edge AB
+    put((d6 >= 0) & (d5 <= d6), zero, zero, one)                                                   # vertex C
+    t = d2 / np.where(d2 - d6 != 0, d2 - d6, 1); put((vb <= 0) & (d2 >= 0) & (d6 <= 0), 1 - t, zero, t)   # edge AC
+    e1, e2 = d4 - d3, d5 - d6; t = e1 / np.where(e1 + e2 != 0, e1 + e2, 1)
+    put((va <= 0) & (e1 >= 0) & (e2 >= 0), zero, 1 - t, t)                                          # edge BC
+    X = W[..., :1] * A + W[..., 1:2] * B + W[..., 2:] * C
+    return X, W
+
+class Surface:
+    """A tifxyz surface as a triangle mesh, for EXACT point-to-surface distances (no densifying).
+
+    Each grid cell with 4 valid corners is two triangles; a cell with 3 valid corners is the one triangle they span. Triangles
+    with an edge longer than `tear` x the measured node step span a mesh tear and are dropped. A valid node with no triangle
+    counts as a point. query(P) checks every triangle that touches one of the k nearest valid nodes.
+    Returns (distance, closest point xyz, fractional grid (row, col) of that point)."""
+    def __init__(self, G, V, k=8, tear=2.0):
+        self.G, self.V, self.k = G, V, k
+        rc = np.argwhere(V); self.rc = rc.astype(np.float64); self.X = G[V].astype(np.float64)
+        I = np.full(V.shape, -1, np.int64); I[V] = np.arange(len(rc))
+        a, b, c, d = I[:-1, :-1], I[:-1, 1:], I[1:, :-1], I[1:, 1:]
+        va, vb, vc, vd = a >= 0, b >= 0, c >= 0, d >= 0
+        T = []
+        full = va & vb & vc & vd
+        T += [np.stack([a[full], b[full], d[full]], -1), np.stack([a[full], d[full], c[full]], -1)]
+        for m, tri in (((~va) & vb & vc & vd, (b, d, c)), (va & (~vb) & vc & vd, (a, d, c)),
+                       (va & vb & (~vc) & vd, (a, b, d)), (va & vb & vc & (~vd), (a, b, c))):
+            T.append(np.stack([t[m] for t in tri], -1))
+        T = np.concatenate(T).reshape(-1, 3)
+        if len(T):                                  # a cell spanning a mesh tear is not surface: drop triangles with an edge > tear x node step
+            step = max(node_spacing(G, V)) if (V[:, 1:] & V[:, :-1]).any() and (V[1:] & V[:-1]).any() else np.inf
+            E = np.stack([np.linalg.norm(self.X[T[:, i]] - self.X[T[:, (i + 1) % 3]], axis=-1) for i in range(3)], -1).max(-1)
+            T = T[E <= tear * step]
+        self.T = T
+        node, tri = self.T.ravel(), np.repeat(np.arange(len(self.T)), 3)         # incident triangles per node, padded with -1
+        o = np.argsort(node, kind='stable'); node, tri = node[o], tri[o]
+        start = np.searchsorted(node, np.arange(len(rc))); slot = np.arange(len(node)) - start[node]
+        self.inc = np.full((len(rc), max(int(slot.max()) + 1, 1) if len(node) else 1), -1, np.int64); self.inc[node, slot] = tri
+        self.tree = cKDTree(self.X)
+    def query(self, P, chunk=4000):
+        P = np.asarray(P, np.float64); single = P.ndim == 1; P = P.reshape(-1, 3)
+        if not len(P): return np.zeros(0), np.zeros((0, 3)), np.zeros((0, 2))
+        k = min(self.k, len(self.X)); dn, jn = self.tree.query(P, k=k)
+        dn, jn = dn.reshape(len(P), -1), jn.reshape(len(P), -1)
+        D, X, RC = dn[:, 0].copy(), self.X[jn[:, 0]].copy(), self.rc[jn[:, 0]].copy()      # nearest node (exact for isolated nodes)
+        for s in range(0, len(P), chunk):
+            e = min(s + chunk, len(P)); cand = self.inc[jn[s:e]].reshape(e - s, -1)
+            ok = cand >= 0
+            if not ok.any(): continue
+            tri = self.T[np.where(ok, cand, 0)]                                       # (n, m, 3) node indices
+            Q, W = _closest_on_triangles(P[s:e, None, :], self.X[tri[..., 0]], self.X[tri[..., 1]], self.X[tri[..., 2]])
+            dist = np.where(ok, np.linalg.norm(Q - P[s:e, None, :], axis=-1), np.inf)
+            i = np.argmin(dist, 1); r = np.arange(e - s); best = dist[r, i]; b = best < D[s:e]
+            D[s:e][b] = best[b]; X[s:e][b] = Q[r, i][b]
+            rcb = np.einsum('nj,njk->nk', W[r, i], self.rc[tri[r, i]]); RC[s:e][b] = rcb[b]
+        return (D[0], X[0], RC[0]) if single else (D, X, RC)
+
+def surface_tree(G, V, lo=None, hi=None):
+    """Exact-distance Surface of a neighbour, optionally only the part inside the 3D box [lo, hi] (plus one node of margin in
+    the grid), which keeps memory small for big neighbours. Its query returns grid (row, col) in the full grid."""
+    r0 = c0 = 0
+    if lo is not None:
+        inb = V & np.all((G >= lo) & (G <= hi), axis=-1)
+        rows, cols = np.where(inb.any(1))[0], np.where(inb.any(0))[0]
+        if not len(rows): G, V = np.full((1, 1, 3), 1e12), np.ones((1, 1), bool)       # nothing near: one far-away point
+        else:
+            r0, r1 = max(rows[0] - 1, 0), min(rows[-1] + 2, V.shape[0]); c0, c1 = max(cols[0] - 1, 0), min(cols[-1] + 2, V.shape[1])
+            G, V = G[r0:r1, c0:c1], V[r0:r1, c0:c1]
+    if not V.any(): G, V = np.full((1, 1, 3), 1e12), np.ones((1, 1), bool)
+    S = Surface(G, V); S.rc = S.rc + (r0, c0)
+    return S
+
 def load_render(path):
     """Render / prediction image as float 0-1 (uint8 / uint16 scaled by their range; float kept)."""
     a = np.array(Image.open(path))
@@ -156,14 +243,14 @@ def disc_region(shape, rc, radius_nodes_rc):
     return M, int(inside.sum()), int(inarr.sum())
 
 def neighbour_offsets(G, V, N, region, tree, with_index=False):
-    """Signed offset (vx, + along this surface's normal) from each region node to the nearest neighbour point."""
+    """Signed offset (vx, + along this surface's normal) from each region node to the nearest point of the neighbour surface
+    (exact, see Surface). with_index also returns that point's (row, col) in the neighbour grid."""
     idx = np.argwhere(region & V)
     if not len(idx): return (np.array([]), np.array([]), np.array([], int)) if with_index else (np.array([]), np.array([]))
     P = G[idx[:, 0], idx[:, 1]]; n = N[idx[:, 0], idx[:, 1]]
-    kt, Q = tree[0], tree[1]
-    d, j = kt.query(P)
-    s = np.einsum('ij,ij->i', Q[j] - P, n)
-    return (d, s, j) if with_index else (d, s)
+    d, X, rc = tree.query(P)
+    s = np.einsum('ij,ij->i', X - P, n)
+    return (d, s, rc) if with_index else (d, s)
 
 def seat_feature(G, V, region, n_total, rc, um, sampling, trees, names, slab=8.0, N=None, E=None, E0=None,
                  render=None, nb_renders=None, scale=0.05, contact=CONTACT_VX):
@@ -200,9 +287,9 @@ def seat_feature(G, V, region, n_total, rc, um, sampling, trees, names, slab=8.0
         ins = float(np.mean(inslab) * 100); con = float(np.mean(d <= contact) * 100)
         nbr = (nb_renders or {}).get(name)
         if nbr is not None:                                       # echo: the neighbour's own render at the same 3D spot
-            ev = sample_render(nbr, tree[2][j[inslab]], scale) if inslab.any() else np.array([])
+            ev = sample_render(nbr, j[inslab], scale) if inslab.any() else np.array([])
             row[f'{name}:echo'] = round(float(np.nanmean(ev)), 3) if np.isfinite(ev).any() else ''
-            ea = sample_render(nbr, tree[2][j], scale)               # control: nearest neighbour point, any distance
+            ea = sample_render(nbr, j, scale)                        # control: nearest neighbour point, any distance
             row[f'{name}:echo_nearest'] = round(float(np.nanmean(ea)), 3) if np.isfinite(ea).any() else ''
         row[f'{name}:median_offset_vx'] = round(float(np.median(s)), 1); row[f'{name}:in_slab_pct'] = round(ins, 1); row[f'{name}:contact_pct'] = round(con, 1)
         key = (con >= 50, ins >= 50, ins)
@@ -233,12 +320,6 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
     um = float(um)
     if slab_um is not None: slab = slab_um / um                 # physical thresholds: the same size on any volume
     contact = contact_um / um if contact_um is not None else CONTACT_VX
-    if neighbours:
-        step = max(node_spacing(*load(neighbours[0])))
-        if step / densify > 1.3 * contact:
-            print(f'WARNING neighbour points every {step / densify:.1f} vx (node step {step:.1f} / --densify {densify}) are too sparse for a '
-                  f'{contact:.1f} vx contact distance: CONTACT will be undercounted. Use --densify {int(np.ceil(step / (1.3 * contact)))} or more.',
-                  file=__import__('sys').stderr)
     sc, sr = node_spacing(G, V); sampling = (sr, sc)          # vx per node step along rows, cols
     N = normals(G)
     names = [os.path.basename(os.path.normpath(n)) for n in neighbours]
@@ -292,7 +373,7 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
         lo, hi = G[allreg].min(0) - margin, G[allreg].max(0) + margin
     else:
         lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
-    trees = [dense_tree(*load(n), k=densify, lo=lo, hi=hi) for n in neighbours]
+    trees = [surface_tree(*load(n), lo=lo, hi=hi) for n in neighbours]
     rows = []
     for i, (lab, rc, reg, ntot) in enumerate(feats):
         row = dict(feature=lab, **seat_feature(G, V, reg, ntot, rc, um, sampling, trees, names, slab, N, E, E0, R_img, NR, scale, contact))
@@ -353,7 +434,7 @@ def _figure(G, V, N, reg, rc, trees, names, slab, um, sampling, path, lab, row, 
         seatimg[idx[m, 0] - R0, idx[m, 1] - C0] = (90, 140, 220)
         if name == pick and nb_renders and nb_renders.get(name) is not None:
             nbimg = np.full((H, W), np.nan, np.float32)
-            v_ = sample_render(nb_renders[name], tree[2][j], scale); v_[~m] = np.nan     # only where it is the same 3D spot
+            v_ = sample_render(nb_renders[name], j, scale); v_[~m] = np.nan     # only where it is the same 3D spot
             nbimg[idx[:, 0] - R0, idx[:, 1] - C0] = v_
     panels = [('seat map (blue: a wrap in the +-%g vx slab)' % slab, seatimg)]
     def grey(a):
@@ -399,7 +480,7 @@ def main(argv=None):
     ap.add_argument('--mask-threshold', type=float, help='use render >= T (0-1) as the feature mask')
     ap.add_argument('--mask-components', action='store_true', help='each 8-connected blob of the mask is its own feature')
     ap.add_argument('--min-nodes', type=int, default=4, help='smallest blob kept with --mask-components (grid nodes)')
-    ap.add_argument('--densify', type=int, default=4, help='neighbour points per node step (default 4). Lower k cuts memory but needs node step / k <= 1.3 x the contact distance (warned otherwise)')
+    ap.add_argument('--densify', type=int, default=4, help='ignored since version 0.2 (distances are exact; kept so old commands still run)')
     ap.add_argument('--allow-size-mismatch', action='store_true', help='run even if a render does not match its mesh grid at --render-scale')
     ap.add_argument('--no-figure', action='store_true')
     a = ap.parse_args(argv)

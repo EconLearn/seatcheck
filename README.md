@@ -10,7 +10,9 @@ seatcheck takes a traced surface (tifxyz), optionally its render or ink predicti
 - **slab:** which other wraps lie inside the render slab at that spot (signed offset, share of the feature);
 - **echo:** whether the other wrap's own render shows the same thing at the same 3D spot.
 
-It needs only CPU: a 100 cm² surface with two neighbours and their predictions takes about 6 s and under 2 GB of memory.
+It needs only CPU: a 100 cm² surface with two neighbours and their predictions takes about 6 s (without figures) and under 0.5 GB of memory.
+
+**Correction (19 Dec 2026):** version 0.2 measures the distance to each neighbouring wrap exactly (point to triangle mesh, leaving out triangles that span mesh tears). Version 0.1 measured to a densified point cloud about 5 vx apart, which read small gaps about 0.5 vx too large, so it undercounted CONTACT (≤ 4 vx). Every number below is re-measured with 0.2; for example, CONTACT on w076 is 30 %, up from 28 %. The echo pattern is unchanged.
 
 ![a feature where the neighbouring wrap lies inside the render slab](figures/fig1_0172_w076_shared.png)
 
@@ -39,28 +41,28 @@ seatcheck --seg data/PHerc0172_w076 --neighbours data/PHerc0172_w075 data/PHerc0
   --render data/PHerc0172_w076_ink_ds8.jpg --neighbour-renders data/PHerc0172_w075_ink_ds8.jpg data/PHerc0172_w077_ink_ds8.jpg \
   --render-scale 0.4 --voxel-um 7.91 --mask-threshold 0.5 --mask-components --min-nodes 20 --out out/w076_ink
 ```
-The output, measured on a laptop CPU in 5.6 s (peak memory 1.8 GB):
+The output, measured on a laptop CPU in 36 s including one figure per feature (6 s with `--no-figure`; peak memory 0.4 GB):
 ```
-504 features; verdicts: SEATED 282, CONTACT PHerc0172_w075 121, SHARED PHerc0172_w075 58, SHARED PHerc0172_w077 25, CONTACT PHerc0172_w077 18
-PHerc0172_w075 render >= 0.5 at its point nearest the feature, by verdict: CONTACT 88 % of 121; SHARED 55 % of 58; SEATED 10 % of 282
-PHerc0172_w077 render >= 0.5 at its point nearest the feature, by verdict: CONTACT 72 % of 18; SHARED 48 % of 25; SEATED 13 % of 282
+504 features; verdicts: SEATED 281, CONTACT PHerc0172_w075 128, SHARED PHerc0172_w075 51, SHARED PHerc0172_w077 23, CONTACT PHerc0172_w077 21
+PHerc0172_w075 render >= 0.5 at its point nearest the feature, by verdict: CONTACT 86 % of 128; SHARED 51 % of 51; SEATED 10 % of 281
+PHerc0172_w077 render >= 0.5 at its point nearest the feature, by verdict: CONTACT 71 % of 21; SHARED 43 % of 23; SEATED 13 % of 281
 ```
 
 ## Result on public data: PHerc0172 w075-w077 (measured; one model, threshold 0.5)
 - 504 predicted-ink blobs on w076.
-- **139 (28 %) lie where an adjacent winding trace is within 4 voxels** (CONTACT): the two traces sample the same voxels there.
-- **Another 83 (16 %) have an adjacent winding inside the ±8-voxel render slab** (SHARED).
+- **149 (30 %) lie where an adjacent winding trace is within 4 voxels** (CONTACT): the two traces sample the same voxels there.
+- **Another 74 (15 %) have an adjacent winding inside the ±8-voxel render slab** (SHARED).
 
 At each blob, look at the *adjacent* winding's own prediction at the nearest point:
 
 | verdict of the w076 blob | w075's prediction is ink (≥ 0.5) | w077's prediction is ink (≥ 0.5) |
 |---|---|---|
-| CONTACT (neighbour within 4 vx) | **88 %** of 121 | 72 % of 18 |
-| SHARED (neighbour inside the slab) | 55 % of 58 | 48 % of 25 |
-| SEATED (no neighbour in the slab) | 10 % of 282 | 13 % of 282 |
+| CONTACT (neighbour within 4 vx) | **86 %** of 128 | 71 % of 21 |
+| SHARED (neighbour inside the slab) | 51 % of 51 | 43 % of 23 |
+| SEATED (no neighbour in the slab) | 10 % of 281 | 13 % of 281 |
 | base rate (that winding's prediction on its own valid mesh) | 12.3 % | 13.4 % |
 
-Where the traces coincide, the same predicted ink appears on both windings. Where no neighbour is in the slab, the neighbour's prediction is at (or below) its base rate. So before reading a CONTACT or SHARED blob as text on w076, check which winding it belongs to. Fig. 1 shows a SHARED spot: the neighbour's own prediction at the same 3D spots repeats w076's pattern. Fig. 2 shows a SEATED spot for contrast.
+Where the traces coincide, the same predicted ink appears on both windings. Where no neighbour is in the slab, the neighbour's prediction is at (or below) its base rate. So before reading a CONTACT or SHARED blob as text on w076, check which winding it belongs to. Fig. 1 shows a SHARED spot: the neighbour's own prediction at the same 3D spots repeats w076's pattern. Fig. 2 shows a SEATED spot for contrast. (Figures 1-3 were drawn with version 0.1.)
 
 ![a seated feature](figures/fig2_0172_w076_seated.png)
 
@@ -70,20 +72,20 @@ Reproduce the table with the Quick-start command; the rows are in `out/w076_ink/
 
 | winding (neighbours) | ink blobs | CONTACT | SHARED | neighbour's prediction is ink at CONTACT blobs | … at SEATED blobs |
 |---|---|---|---|---|---|
-| w075 (w074, w076) | 616 | 145 (24 %) | 90 (15 %) | 95 % / 87 % | 11 % / 4 % |
-| w076 (w075, w077) | 504 | 139 (28 %) | 83 (16 %) | 88 % / 72 % | 10 % / 13 % |
-| w077 (w076, w078) | 518 | 39 (8 %) | 64 (12 %) | 64 % / 86 % | 12 % / 13 % |
+| w075 (w074, w076) | 616 | 157 (25 %) | 78 (13 %) | 96 % / 84 % | 11 % / 4 % |
+| w076 (w075, w077) | 504 | 149 (30 %) | 74 (15 %) | 86 % / 71 % | 10 % / 13 % |
+| w077 (w076, w078) | 518 | 44 (8 %) | 59 (11 %) | 66 % / 87 % | 12 % / 13 % |
 
 The echo pattern (CONTACT ≫ SEATED ≈ base rate) holds on all three.
 
 Sensitivity on w076 (measured):
-- CONTACT is 22 / 28 / 32 % for a contact distance of 3 / 4 / 5 vx.
-- SHARED depends strongly on the slab: 10 / 16 / 34 % for ±6 / ±8 / ±12 vx.
-- The ink threshold matters little: CONTACT is 30 / 28 / 29 % at 0.4 / 0.5 / 0.6.
+- CONTACT is 26 / 30 / 33 % for a contact distance of 3 / 4 / 5 vx.
+- SHARED depends strongly on the slab: 8 / 15 / 32 % for ±6 / ±8 / ±12 vx.
+- The ink threshold matters little: CONTACT is 32 / 30 / 31 % at 0.4 / 0.5 / 0.6.
 
-**Scroll-wide (PHerc0172, 42 windings, 20,997 ink blobs; measured):** 9.1 % of predicted-ink blobs are CONTACT with an adjacent winding trace. Per winding the share is 0.8-27.6 %, and the echo pattern holds on all 42. Table and method: [results/contact_PHerc0172.md](results/contact_PHerc0172.md); reproduce with `examples/contact_by_winding.py`.
+**Scroll-wide (PHerc0172, 42 windings, 20,997 ink blobs; measured):** 10.3 % of predicted-ink blobs are CONTACT with an adjacent winding trace (9.1 % with version 0.1). Per winding the share is 0.8-29.6 %, and the echo pattern holds on all 42. Table and method: [results/contact_PHerc0172.md](results/contact_PHerc0172.md); reproduce with `examples/contact_by_winding.py`.
 
-**Second scroll (PHerc0139, 35 windings, 2.4 µm volume, another public model; measured):** 19.1 % CONTACT, 2.6-86.4 % per winding. The echo holds on all 35 (median 56 % at CONTACT v 10 % at SEATED). The four windings that ghostkit's geometry audit finds ≥ 50 % coincident with an adjacent winding (w041, w042, w045, w046) have 56-86 % of their ink in CONTACT: [results/contact_PHerc0139.md](results/contact_PHerc0139.md).
+**Second scroll (PHerc0139, 35 windings, 2.4 µm volume, another public model; measured):** 19.5 % CONTACT (19.1 % with version 0.1), 2.6-86.4 % per winding. The echo holds on all 35 (median 56 % at CONTACT v 10 % at SEATED). The four windings that ghostkit's geometry audit finds ≥ 50 % coincident with an adjacent winding (w041, w042, w045, w046) have 56-86 % of their ink in CONTACT: [results/contact_PHerc0139.md](results/contact_PHerc0139.md).
 
 ## The edge bug, on a public mesh
 The public PHerc0172 auto-grown tile `20251115002747-auto_grown_20251115002740308_7_flatboi` (volume 20241024131838) is valid up to the first row of its array. At grid node (0, 151), on that border:
@@ -131,13 +133,15 @@ Features:
 Render pixel → node: a tifxyz render has one pixel per voxel step, i.e. 1/scale pixels per node. `--render-scale` is the number of nodes per pixel: 0.05 for a full-resolution render, 0.4 for the public `ink-detection/downsampled/*-ds8.jpg` predictions.
 
 ## Known-answer self-test
-`seatcheck-selftest` (and `pytest tests`, 21 tests) builds synthetic surfaces with known answers:
+`seatcheck-selftest` (and `pytest tests`, 30 tests) builds synthetic surfaces with known answers:
 - the edge distance on a 100 %-valid grid (the naive EDT gives `inf`);
 - the disc seat against the circular-segment formula;
 - a neighbour shifted along the normal by +2 / ±6 / +14 vx, which must give the right signed offset and CONTACT / SHARED / SEATED;
 - a neighbour that covers half the feature, which must give about 50 % in the slab, not 100 %;
 - a blob drawn on both wraps' renders (echo ≈ 1) and a blob on one wrap only (echo 0);
-- the densified neighbour has no stray points and gives the same distances when cropped. A `zoom`-based densify interpolates with the invalid nodes and leaves points far off the surface.
+- neighbours exactly 1-8 vx away give exactly that offset, and CONTACT switches at exactly 4.0 vx;
+- the exact distance equals a brute-force search over every triangle on a curved sheet with holes, and gives the same answer when the neighbour is cropped;
+- a torn neighbour is not bridged across the tear.
 
 An independent known-answer bench, written from the spec without reading this code, also passes 26/26.
 

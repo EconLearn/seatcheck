@@ -171,24 +171,51 @@ def test_render_of_another_grid_is_refused(tmp_path):
     sc.run(str(tmp_path / "t"), [], str(tmp_path / "o"), voxel_um=UM, render_scale=1.0, render=str(tmp_path / "half.png"), mask_threshold=0.5, figure=False, allow_size_mismatch=True)
 
 
-def test_sparse_densify_warns(tmp_path, capsys):
-    """20 vx node step / k=2 = 10 vx between neighbour points is too sparse for a 4 vx contact: warn. k=4 (5 vx) is fine."""
+@pytest.mark.parametrize("gap", [1.0, 2.0, 3.0, 3.9, 4.0, 4.1, 6.0, 8.0])
+def test_exact_contact_threshold(tmp_path, gap):
+    """A flat neighbour exactly `gap` vx away: contact_pct is 100 iff gap <= 4 vx (the default), and the offset is exact.
+    Version 0.1 measured to a point cloud ~5 vx apart and read a true 4 vx gap as more than 4 vx."""
     G = flat()
     write(tmp_path / "t", G)
-    write(tmp_path / "n", G + (0, 0, 2.0))
-    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False, densify=2)
-    assert "too sparse" in capsys.readouterr().err
-    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False)
-    assert "too sparse" not in capsys.readouterr().err
+    write(tmp_path / "n", G + (0, 0, gap))
+    r = sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False)[0]
+    assert r["n:contact_pct"] == (100.0 if gap <= 4.0 else 0.0)
+    assert r["n:median_offset_vx"] == pytest.approx(gap, abs=0.05)
 
 
-def test_default_densify_silent_on_real_node_steps(tmp_path, capsys):
-    """Public meshes have node steps of ~20.02 vx: the default k=4 with a 4 vx contact must not warn."""
-    r, c = np.mgrid[0:60, 0:80].astype(np.float64)
-    G = np.stack([1000 + c * 20.03, 1000 + r * 20.03, np.full_like(r, 1000.0)], -1)
+def test_surface_matches_brute_force_and_crop():
+    """Exact distances equal a brute-force search over every triangle on a holey curved sheet, and cropping to a 3D box
+    gives the same distances (and grid positions) for queries well inside it."""
+    rng = np.random.default_rng(1)
+    G = curved()
+    V = rng.random(G.shape[:2]) > 0.08
+    V[20:30, 30:45] = False
+    S = sc.surface_tree(G, V)
+    P = G[V][rng.integers(0, V.sum(), 500)] + rng.normal(0, 8, (500, 3))
+    d = S.query(P)[0]
+    A, B, C = (S.X[S.T[:, i]] for i in range(3))
+    Q, _ = sc._closest_on_triangles(P[:, None, :], A[None], B[None], C[None])
+    brute = np.minimum(np.linalg.norm(Q - P[:, None, :], axis=-1).min(1), np.linalg.norm(S.X[None] - P[:, None, :], axis=-1).min(1))
+    assert np.allclose(d, brute, atol=1e-9)
+    lo, hi = G[V].min(0) + (200, 200, -100), G[V].max(0) - (200, 200, -100)    # crop in x and y (the sheet is thin in z)
+    crop = sc.surface_tree(G, V, lo=lo, hi=hi)
+    inside = np.all((P >= lo + 60) & (P <= hi - 60), axis=-1)
+    a, b = S.query(P[inside]), crop.query(P[inside])
+    assert inside.sum() > 50 and np.allclose(a[0], b[0]) and np.allclose(a[2], b[2])
+
+
+def test_torn_neighbour_is_not_bridged():
+    """Cells across a tear (edge > 2x node step) are not surface: a point in the gap is as far as the torn edges."""
+    G = flat()
+    G[:, 40:, 2] += 60.0
+    S = sc.surface_tree(G, np.ones(G.shape[:2], bool))
+    d = S.query(np.array([1000 + 39.5 * 20, 1000 + 30 * 20, 1030.0]))[0]
+    assert d == pytest.approx(np.hypot(10.0, 30.0), abs=1e-6)
+
+
+def test_densify_option_is_accepted_and_ignored(tmp_path):
+    G = flat()
     write(tmp_path / "t", G)
     write(tmp_path / "n", G + (0, 0, 3.0))
-    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False)
-    assert "too sparse" not in capsys.readouterr().err
-    sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False, densify=2, contact_um=70.0)
-    assert "too sparse" in capsys.readouterr().err                          # 10 vx spacing v 7 vx contact still warns
+    run = lambda **kw: sc.run(str(tmp_path / "t"), [str(tmp_path / "n")], str(tmp_path / "o"), px=[(800, 600)], voxel_um=UM, figure=False, **kw)[0]
+    assert run(densify=2) == run()

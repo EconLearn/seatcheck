@@ -33,7 +33,7 @@ def main():
     ap.add_argument("--model", default="november19", help="substring of the prediction file name")
     ap.add_argument("--threshold", type=float, default=0.5); ap.add_argument("--min-nodes", type=int, default=20)
     ap.add_argument("--slab-um", type=float, help="slab half-thickness in um (default 8 vx)"); ap.add_argument("--contact-um", type=float, help="contact distance in um (default 4 vx)")
-    ap.add_argument("--densify", type=int, default=4, help="neighbour points per node step (default 4; 2 only when node step / 2 <= 1.3 x the contact distance, e.g. with --contact-um 32 on 2.4 um volumes)")
+    ap.add_argument("--densify", type=int, default=4, help="ignored since seatcheck 0.2 (exact distances); kept so old commands still run")
     ap.add_argument("--only", help="comma-separated windings to run (default: all)")
     ap.add_argument("--cache", required=True); ap.add_argument("--out", required=True)
     a = ap.parse_args()

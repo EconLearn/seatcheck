@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seatcheck"
-version = "0.1.0"
+version = "0.2.0"
 description = "Does a feature on a scroll-surface render sit on that sheet? True-edge distance, disc seat, and which wrap the render slab samples (tifxyz)."
 readme = "README.md"
 license = {text = "MIT"}
