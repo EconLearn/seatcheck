@@ -1,6 +1,6 @@
 # seatcheck
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EconLearn/seatcheck/blob/main/examples/quickstart.ipynb)
+[![CI](https://github.com/EconLearn/seatcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/EconLearn/seatcheck/actions/workflows/ci.yml) [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EconLearn/seatcheck/blob/main/examples/quickstart.ipynb)
 
 **Is a feature you see on a scroll-surface render really on that sheet, or is it the next wrap showing through?**
 
