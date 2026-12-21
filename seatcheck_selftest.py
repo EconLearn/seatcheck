@@ -1,6 +1,6 @@
 """Known-answer self-test for seatcheck on synthetic surfaces (no data, no network, ~1 s).
 
-  python3 -m selftest        (or: seatcheck-selftest after pip install)
+  seatcheck-selftest        (or, from a clone: python3 seatcheck_selftest.py)
 
 Each line prints the known answer, what seatcheck measured, and PASS / FAIL."""
 import math, os, sys, tempfile

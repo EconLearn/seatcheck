@@ -10,7 +10,7 @@ seatcheck takes a traced surface (tifxyz), optionally its render or ink predicti
 - **slab:** which other wraps lie inside the render slab at that spot (signed offset, share of the feature);
 - **echo:** whether the other wrap's own render shows the same thing at the same 3D spot.
 
-It needs only CPU: a 100 cm² surface with two neighbours and their predictions takes about 6 s (without figures) and under 0.5 GB of memory.
+It needs only CPU: a 100 cm² surface with two neighbours and their predictions takes about 6 s on an idle laptop (without figures) and under 1 GB of memory.
 
 **Correction (19 Dec 2026):** version 0.2 measures the distance to each neighbouring wrap exactly (point to triangle mesh, leaving out triangles that span mesh tears). Version 0.1 measured to a densified point cloud about 5 vx apart, which read small gaps about 0.5 vx too large, so it undercounted CONTACT (≤ 4 vx). Every number below is re-measured with 0.2; for example, CONTACT on w076 is 30 %, up from 28 %. The echo pattern is unchanged.
 
@@ -24,24 +24,36 @@ It needs only CPU: a 100 cm² surface with two neighbours and their predictions 
 seatcheck answers these per feature and changes no mesh. Use it on any tracer's output, before attributing a feature to a winding.
 
 ## Install
+Python 3.9 or newer, on Linux or macOS. The clone also holds the demo script used below:
 ```
-pip install git+https://github.com/EconLearn/seatcheck        # gives `seatcheck` and `seatcheck-selftest`
+git clone https://github.com/EconLearn/seatcheck
+cd seatcheck
+python3 -m venv .venv
+. .venv/bin/activate
+pip install .
+seatcheck-selftest
 ```
-Or from a clone: `pip install -r requirements.txt` (numpy, scipy, Pillow) and run `python3 seatcheck.py ...`.
+This gives the `seatcheck` and `seatcheck-selftest` commands. The self-test is synthetic, needs no data and ends with `SELFTEST PASS`.
+
+To install the commands only, without the demo:
+```
+pip install git+https://github.com/EconLearn/seatcheck
+```
 
 ## Quick start (public data, ~17 MB)
 One click, no install: [examples/quickstart.ipynb](examples/quickstart.ipynb) on Colab (free CPU). It runs everything below in about a minute.
 
+Run these inside the clone. First, download the PHerc0172 w074-w078 meshes and their public ink predictions into `./data`:
 ```
-python3 fetch_demo.py          # PHerc0172 w074-w078 meshes + their public ink predictions into ./data
-seatcheck-selftest             # synthetic known answers (or: python3 -m selftest)
-
-# every ink blob (prediction >= 0.5, >= 20 grid nodes) on w076, against the adjacent windings and their own predictions
+python3 fetch_demo.py
+```
+Then check every ink blob (prediction ≥ 0.5, at least 20 grid nodes) on w076 against the adjacent windings and their own predictions. Add `--no-figure` for the numbers only; without it, one figure per blob is drawn (504 files):
+```
 seatcheck --seg data/PHerc0172_w076 --neighbours data/PHerc0172_w075 data/PHerc0172_w077 \
   --render data/PHerc0172_w076_ink_ds8.jpg --neighbour-renders data/PHerc0172_w075_ink_ds8.jpg data/PHerc0172_w077_ink_ds8.jpg \
   --render-scale 0.4 --voxel-um 7.91 --mask-threshold 0.5 --mask-components --min-nodes 20 --out out/w076_ink
 ```
-The output, measured on a laptop CPU in 36 s including one figure per feature (6 s with `--no-figure`; peak memory 0.4 GB):
+The output, measured on a laptop CPU in 36 s including one figure per feature (6 s with `--no-figure`; peak memory 0.8 GB, resident):
 ```
 504 features; verdicts: SEATED 281, CONTACT PHerc0172_w075 128, SHARED PHerc0172_w075 51, SHARED PHerc0172_w077 23, CONTACT PHerc0172_w077 21
 PHerc0172_w075 render >= 0.5 at its point nearest the feature, by verdict: CONTACT 86 % of 128; SHARED 51 % of 51; SEATED 10 % of 281
@@ -125,7 +137,7 @@ Verdicts, in order of precedence:
 A CONTACT or SHARED feature that also runs off the surface has `edge_too = True`.
 
 Features:
-- `--px u,v` (a disc of `--disc-mm`, default 1 mm);
+- `--px u,v` (a disc of radius `--disc-mm`, default 1 mm);
 - `--box u0,v0,u1,v1`;
 - `--node r,c` (grid coordinates);
 - `--mask PNG`, or `--mask-threshold T` on `--render`; add `--mask-components` to make each blob its own feature.
@@ -133,7 +145,7 @@ Features:
 Render pixel → node: a tifxyz render has one pixel per voxel step, i.e. 1/scale pixels per node. `--render-scale` is the number of nodes per pixel: 0.05 for a full-resolution render, 0.4 for the public `ink-detection/downsampled/*-ds8.jpg` predictions.
 
 ## Known-answer self-test
-`seatcheck-selftest` (and `pytest tests`, 30 tests) builds synthetic surfaces with known answers:
+`seatcheck-selftest` (and, after `pip install pytest`, `pytest tests` in the clone: 30 tests) builds synthetic surfaces with known answers:
 - the edge distance on a 100 %-valid grid (the naive EDT gives `inf`);
 - the disc seat against the circular-segment formula;
 - a neighbour shifted along the normal by +2 / ±6 / +14 vx, which must give the right signed offset and CONTACT / SHARED / SEATED;

@@ -38,6 +38,8 @@ CONTACT_VX = 4.0
 
 # ---------------------------------------------------------------- mesh helpers (same conventions as ghostkit)
 def load(d):
+    miss = [f'{c}.tif' for c in 'xyz' if not os.path.isfile(os.path.join(d, f'{c}.tif'))]
+    if miss: raise SystemExit(f'{d}: not a tifxyz folder (missing {", ".join(miss)}). Check the path; the demo meshes come from fetch_demo.py.')
     G = np.stack([np.array(Image.open(os.path.join(d, f'{c}.tif'))).astype(np.float64) for c in 'xyz'], -1)
     V = (G[..., 2] > 0) & np.isfinite(G).all(-1)
     return G, V
@@ -309,7 +311,6 @@ def _ints(s): return [float(x) for x in s.split(',')]
 def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm=1.0, slab=8.0, render_scale=None, figure=True, nodes=(),
         render=None, neighbour_renders=(), mask_threshold=None, mask_components=False, min_nodes=4, slab_um=None, contact_um=None,
         allow_size_mismatch=False, densify=4):
-    os.makedirs(out, exist_ok=True)
     G, V = load(seg); m = meta(seg)
     scale = render_scale or (m.get('scale') or [None])[0]
     if not scale:
@@ -317,7 +318,7 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
         if px or boxes or mask or render: print('WARNING meta.json has no scale: assuming 0.05 (20 render px per node); pass --render-scale', file=__import__('sys').stderr)
     um = voxel_um or m.get('voxelsize') or m.get('voxel_size_um') or m.get('voxel_um')
     if not um: raise SystemExit('voxel size unknown: pass --voxel-um (e.g. 7.91, 8.64, 9.362)')
-    um = float(um)
+    um = float(um); os.makedirs(out, exist_ok=True)
     if slab_um is not None: slab = slab_um / um                 # physical thresholds: the same size on any volume
     contact = contact_um / um if contact_um is not None else CONTACT_VX
     sc, sr = node_spacing(G, V); sampling = (sr, sc)          # vx per node step along rows, cols
@@ -375,6 +376,7 @@ def run(seg, neighbours, out, px=(), boxes=(), mask=None, voxel_um=None, disc_mm
         lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
     trees = [surface_tree(*load(n), lo=lo, hi=hi) for n in neighbours]
     rows = []
+    if figure and len(feats) > 20: print(f'{len(feats)} features, drawing a figure for each (--no-figure skips them)', file=__import__('sys').stderr, flush=True)
     for i, (lab, rc, reg, ntot) in enumerate(feats):
         row = dict(feature=lab, **seat_feature(G, V, reg, ntot, rc, um, sampling, trees, names, slab, N, E, E0, R_img, NR, scale, contact))
         rows.append(row)
@@ -469,8 +471,8 @@ def main(argv=None):
     ap.add_argument('--box', nargs='*', default=[], help='render boxes u0,v0,u1,v1')
     ap.add_argument('--node', nargs='*', default=[], help='grid nodes r,c (row,col of the tifs), instead of render pixels')
     ap.add_argument('--mask', help='mask image the size of the render (white = feature)')
-    ap.add_argument('--out', required=True)
-    ap.add_argument('--voxel-um', type=float); ap.add_argument('--disc-mm', type=float, default=1.0)
+    ap.add_argument('--out', required=True, help='output folder (created if needed)')
+    ap.add_argument('--voxel-um', type=float, help='voxel size of the volume in um (default: from meta.json)'); ap.add_argument('--disc-mm', type=float, default=1.0, help='radius of the disc used for --px / --node (default 1 mm)')
     ap.add_argument('--slab', type=float, default=8.0, help='render slab half-thickness in vx (default 8)')
     ap.add_argument('--slab-um', type=float, help='render slab half-thickness in um (overrides --slab; use on fine volumes)')
     ap.add_argument('--contact-um', type=float, help='contact distance in um (default 4 vx)')
@@ -482,7 +484,7 @@ def main(argv=None):
     ap.add_argument('--min-nodes', type=int, default=4, help='smallest blob kept with --mask-components (grid nodes)')
     ap.add_argument('--densify', type=int, default=4, help='ignored since version 0.2 (distances are exact; kept so old commands still run)')
     ap.add_argument('--allow-size-mismatch', action='store_true', help='run even if a render does not match its mesh grid at --render-scale')
-    ap.add_argument('--no-figure', action='store_true')
+    ap.add_argument('--no-figure', action='store_true', help='skip the PNG per feature (much faster with many features)')
     a = ap.parse_args(argv)
     if not (a.px or a.box or a.mask or a.node or a.mask_threshold is not None): ap.error('give at least one --px, --box, --node, --mask or --mask-threshold')
     if a.neighbour_renders and len(a.neighbour_renders) != len(a.neighbours): ap.error('--neighbour-renders needs one image per --neighbours folder')
@@ -491,6 +493,7 @@ def main(argv=None):
     if len(rows) <= 20:
         for r in rows: print(f"{r['feature']}: {r['verdict']} {r.get('with', '')}  seat {r['seat_pct']} %  edge at centre {r['centre_edge_mm']} mm (naive {r['centre_edge_mm_unpadded']}), nearest over feature {r['region_edge_mm']} mm (naive {r['region_edge_mm_unpadded']})")
     print(open(os.path.join(a.out, 'summary.txt')).read(), end='')
+    print(f'wrote {a.out}/: seat.csv, seat.md, summary.txt' + ('' if a.no_figure else f' and {len(rows)} figures (seat_<i>.png)'))
     return 0
 
 if __name__ == '__main__':

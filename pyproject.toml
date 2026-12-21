@@ -13,7 +13,7 @@ dependencies = ["numpy>=1.24", "scipy>=1.10", "Pillow>=9"]
 
 [project.scripts]
 seatcheck = "seatcheck:main"
-seatcheck-selftest = "selftest:main"
+seatcheck-selftest = "seatcheck_selftest:main"
 
 [tool.setuptools]
-py-modules = ["seatcheck", "selftest"]
+py-modules = ["seatcheck", "seatcheck_selftest"]
