@@ -14,7 +14,7 @@ It needs only CPU: a 100 cm² surface with two neighbours and their predictions 
 
 **Correction (19 Dec 2026):** version 0.2 measures the distance to each neighbouring wrap exactly (point to triangle mesh, leaving out triangles that span mesh tears). Version 0.1 measured to a densified point cloud about 5 vx apart, which read small gaps about 0.5 vx too large, so it undercounted CONTACT (≤ 4 vx). Every number below is re-measured with 0.2; for example, CONTACT on w076 is 30 %, up from 28 %. The echo pattern is unchanged.
 
-![a feature where the neighbouring wrap lies inside the render slab](figures/fig1_0172_w076_shared.png)
+![seat map of a feature where the neighbouring wrap lies inside the render slab](figures/fig1_0172_w076_shared.png)
 
 ## Why it matters
 - Renders, and ink predictions made from them, integrate a slab of CT around the surface; its thickness is set by the renderer, so check yours.
@@ -74,9 +74,9 @@ At each blob, look at the *adjacent* winding's own prediction at the nearest poi
 | SEATED (no neighbour in the slab) | 10 % of 281 | 13 % of 281 |
 | base rate (that winding's prediction on its own valid mesh) | 12.3 % | 13.4 % |
 
-Where the traces coincide, the same predicted ink appears on both windings. Where no neighbour is in the slab, the neighbour's prediction is at (or below) its base rate. So before reading a CONTACT or SHARED blob as text on w076, check which winding it belongs to. Fig. 1 shows a SHARED spot: the neighbour's own prediction at the same 3D spots repeats w076's pattern. Fig. 2 shows a SEATED spot for contrast. (Figures 1 and 2 are drawn with version 0.2; the same features had the same verdicts with 0.1.)
+Where the traces coincide, the same predicted ink appears on both windings. Where no neighbour is in the slab, the neighbour's prediction is at (or below) its base rate. So before reading a CONTACT or SHARED blob as text on w076, check which winding it belongs to. Fig. 1 is the seat map of a SHARED spot: blue is where another wrap lies inside the slab. Fig. 2 is the seat map of a SEATED spot, for contrast. (Figures 1 and 2 are drawn with version 0.2; the same features had the same verdicts with 0.1.)
 
-![a seated feature](figures/fig2_0172_w076_seated.png)
+![seat map of a seated feature](figures/fig2_0172_w076_seated.png)
 
 Reproduce the table with the Quick-start command; the rows are in `out/w076_ink/seat.csv`.
 
